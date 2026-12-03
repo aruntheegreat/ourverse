@@ -45,6 +45,7 @@
   <main id="main" tabindex="-1">
     <div class="hero">
       <div>
+        <p class="eyebrow"><span class="eyebrow-heart">♥</span> A little closer, every day</p>
         <h1>Different places.<br>Same <em>little world.</em></h1>
         <p class="intro">A shared space for you and your partner to call, check in, and save favorite memories.</p>
         <p class="intro story">Busy days, distance, and the little things left unsaid can make it hard for couples to feel close. OurVerse was made to give two people a private place to keep showing up for each other, with calls, messages, daily questions, shared music, and memories that make connection part of everyday life.</p>
@@ -89,6 +90,13 @@
 
     <section id="moments" aria-labelledby="moments-title">
       <h2 id="moments-title">Make time for the little things</h2>
+      <div class="daily-card" aria-live="polite">
+        <div class="daily-card-copy">
+          <span class="daily-label">A question to share today</span>
+          <p id="daily-question">What is one small moment with your partner that made you smile recently?</p>
+        </div>
+        <button class="question-button" type="button" aria-label="Show another couple question">↻</button>
+      </div>
       <div class="grid feature-grid">
         <article class="feature">
           <h3>Messages and voice notes</h3>
@@ -187,6 +195,24 @@
     });
   }, { threshold: 0.12 });
   document.querySelectorAll('section, .call-preview').forEach(item => reveal.observe(item));
+
+  const questions = [
+    'What is one small moment with your partner that made you smile recently?',
+    'What would your perfect slow day together look like?',
+    'What is something your partner does that makes you feel cared for?',
+    'Where would you love to go together for a weekend?',
+    'What song reminds you of a moment you shared?'
+  ];
+  let questionIndex = 0;
+  document.querySelector('.question-button').addEventListener('click', () => {
+    questionIndex = (questionIndex + 1) % questions.length;
+    const question = document.querySelector('#daily-question');
+    question.classList.add('changing');
+    setTimeout(() => {
+      question.textContent = questions[questionIndex];
+      question.classList.remove('changing');
+    }, 140);
+  });
 
   // Match the Android updater while retaining a direct download if the manifest is unavailable.
   fetch('/version.json', { cache: 'no-cache' }).then(response => {

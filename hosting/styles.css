@@ -140,6 +140,20 @@ h1 em {
   font-weight: 400;
 }
 
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 16px;
+  color: var(--pink);
+  font-size: .78rem;
+  font-weight: 750;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.eyebrow-heart { font-size: 1rem; }
+
 h2 {
   margin: 0 0 16px;
   color: var(--text);
@@ -298,6 +312,50 @@ section.visible, .call-preview.visible { opacity: 1; transform: translateY(0); }
 
 .feature-grid { margin-top: 22px; }
 
+.daily-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  max-width: 760px;
+  margin: 24px 0 36px;
+  padding: clamp(18px, 3vw, 26px);
+  border: 1px solid #66516d;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #2b2233, #211d28 72%);
+  box-shadow: 0 18px 48px #0b09114d;
+}
+
+.daily-label {
+  color: var(--pink);
+  font-size: .75rem;
+  font-weight: 750;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+#daily-question {
+  margin: 7px 0 0;
+  font: 1.2rem/1.45 Georgia, serif;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+#daily-question.changing { opacity: 0; transform: translateY(5px); }
+
+.question-button {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  border: 1px solid #78627e;
+  border-radius: 50%;
+  background: #382b41;
+  color: var(--pink);
+  font-size: 1.4rem;
+  transition: transform 180ms ease, background-color 180ms ease;
+}
+
+.question-button:hover { transform: rotate(45deg); background: #4a3652; }
+
 .feature p, .call-features dd, .platform p, .steps p, details p {
   margin: 0;
   color: var(--muted);
@@ -352,6 +410,7 @@ footer { border-top: 1px solid var(--line); }
   .grid, .steps { grid-template-columns: 1fr; }
   .steps { row-gap: 14px; }
   .actions .button { width: 100%; }
+  .daily-card { align-items: flex-start; }
 }
 
 @media (prefers-reduced-motion: reduce) {
