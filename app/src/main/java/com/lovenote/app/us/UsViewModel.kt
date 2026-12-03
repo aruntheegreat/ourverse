@@ -21,10 +21,6 @@ class UsViewModel(
         repository.submitAnswer(dateKey, answer)
     }
 
-    fun submitQuiz(dateKey: String, myAnswer: Int, guessForPartner: Int) = viewModelScope.launch {
-        repository.submitQuiz(dateKey, myAnswer, guessForPartner)
-    }
-
     fun addEvent(title: String, dateMillis: Long) = viewModelScope.launch {
         repository.addEvent(title, dateMillis)
     }
@@ -39,10 +35,6 @@ class UsViewModel(
 
     fun deleteVoiceLetter(id: String) = viewModelScope.launch {
         repository.deleteVoiceLetter(id)
-    }
-
-    fun submitRouletteAnswer(questionIndex: Int, answer: String) = viewModelScope.launch {
-        repository.submitRouletteAnswer(questionIndex, answer)
     }
 
     fun setCountdown(title: String, targetMillis: Long) = viewModelScope.launch {

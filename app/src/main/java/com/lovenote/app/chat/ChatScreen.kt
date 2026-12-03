@@ -118,7 +118,6 @@ private const val TYPING_HEARTBEAT_MILLIS = 2_000L
 fun ChatScreen(
     vm: ChatViewModel,
     onSettingsClick: () -> Unit,
-    onGameClick: (gameId: String, gameType: String) -> Unit = { _, _ -> },
 ) {
     val repository = vm.repository
     val context = LocalContext.current
@@ -584,7 +583,6 @@ fun ChatScreen(
                                             }
                                         }
                                     },
-                                    onGameClick = onGameClick,
                                 )
                             }
                         }

@@ -61,7 +61,7 @@ class AuthRepository(
                 runCatching { db.collection("invites").document(code).delete().await() }
             }
             for (sub in listOf(
-                "messages", "notes", "daily", "quiz", "events", "todos", "memories", "state", "call",
+                "messages", "notes", "daily", "events", "todos", "memories", "state", "call",
             )) {
                 while (true) {
                     val page = coupleRef.collection(sub).limit(200).get().await()

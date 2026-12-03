@@ -53,12 +53,6 @@ private val pages = listOf(
         accent = Color(0xFFE53935),
     ),
     WelcomePage(
-        emoji = "\uD83C\uDFAE",
-        titleRes = R.string.welcome_title_play,
-        subtitleRes = R.string.welcome_subtitle_play,
-        accent = Color(0xFF6C63FF),
-    ),
-    WelcomePage(
         emoji = "\uD83D\uDC95",
         titleRes = R.string.welcome_title_sync,
         subtitleRes = R.string.welcome_subtitle_sync,

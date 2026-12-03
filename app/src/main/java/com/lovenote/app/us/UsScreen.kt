@@ -72,7 +72,6 @@ fun UsScreen(
     val events by repository.events().collectAsState(initial = emptyList())
     val me by repository.myProfile().collectAsState(initial = null)
     val partner by repository.partnerProfile().collectAsState(initial = null)
-    val quizEntries by repository.quizEntries(today).collectAsState(initial = emptyMap())
     val anniversary by repository.anniversaryMillis().collectAsState(initial = null)
     var showAddEvent by remember { mutableStateOf(false) }
     var memoryLane by remember { mutableStateOf<Memory?>(null) }
@@ -87,7 +86,6 @@ fun UsScreen(
     var pendingAudio by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val recorder = remember { VoiceRecorder(context) }
     var playingVoiceId by remember { mutableStateOf<String?>(null) }
-    val rouletteState by repository.rouletteState().collectAsState(initial = emptyMap())
     val countdown by repository.countdownEvent().collectAsState(initial = null)
     var countdownTick by remember { mutableIntStateOf(0) }
     val currentCountdown = countdown
@@ -97,9 +95,6 @@ fun UsScreen(
             delay(60_000L)
         }
     }
-    var showRouletteAnswer by remember { mutableStateOf(false) }
-    var rouletteQuestion by remember { mutableStateOf<String?>(null) }
-    var rouletteAnswer by remember { mutableStateOf("") }
     var showCountdownPicker by remember { mutableStateOf(false) }
     var countdownTitle by remember { mutableStateOf("") }
     val coupleColorName by repository.coupleColorName().collectAsState(initial = null)
@@ -334,20 +329,6 @@ fun UsScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            QuizCard(
-                question = QuizDeck.forDate(today),
-                partnerName = partner?.name?.substringBefore(' ') ?: "them",
-                mine = quizEntries[repository.myUid],
-                theirs = quizEntries.entries
-                    .firstOrNull { it.key != repository.myUid }
-                    ?.value,
-                onSubmit = { answer, guess ->
-                    scope.launch { runCatching { repository.submitQuiz(today, answer, guess) } }
-                },
-            )
-
-            Spacer(Modifier.height(24.dp))
-
             VoiceLettersSection(
                 voiceLetters = voiceLetters,
                 myUid = repository.myUid,
@@ -386,38 +367,6 @@ fun UsScreen(
                         repository.sendVoiceLetter(audio.first, audio.second, caption)
                     }
                 },
-            )
-
-            Spacer(Modifier.height(24.dp))
-
-            RouletteSection(
-                rouletteState = rouletteState,
-                myUid = repository.myUid,
-                me = me,
-                partner = partner,
-                showAnswer = showRouletteAnswer,
-                question = rouletteQuestion,
-                answer = rouletteAnswer,
-                onSpin = {
-                    scope.launch {
-                        val q = repository.nextRouletteQuestion()
-                        rouletteQuestion = q
-                        rouletteAnswer = ""
-                        showRouletteAnswer = true
-                    }
-                },
-                onAnswerChange = { rouletteAnswer = it },
-                onSubmitAnswer = {
-                    val q = rouletteQuestion
-                    if (q != null) {
-                        val idx = repository.rouletteQuestions.indexOf(q)
-                        scope.launch {
-                            runCatching { repository.submitRouletteAnswer(idx, rouletteAnswer) }
-                        }
-                    }
-                    showRouletteAnswer = false
-                },
-                onDismissAnswer = { showRouletteAnswer = false },
             )
 
             Spacer(Modifier.height(24.dp))

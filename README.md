@@ -7,7 +7,7 @@ A private universe for two people. Pair up once with an invite code, then:
 - **Calls** — voice & video (WebRTC, peer-to-peer) with screen sharing
 - **Notes & doodles** — typed or finger-drawn, shown on the partner's
   home-screen widget and live wallpaper
-- **Us tab** — daily question (mutual reveal), couple quiz, mood check-in,
+- **Us tab** — daily question (mutual reveal), mood check-in,
   special-date countdowns & milestones, memories timeline, shared to-dos
   with partner reminders
 - **Instant notifications** via a foreground listener service (no paid

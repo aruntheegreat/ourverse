@@ -20,8 +20,6 @@ data class Mood(val emoji: String, val dateKey: String, val statusWord: String? 
 
 data class Profile(val name: String, val photoUrl: String)
 
-data class QuizEntry(val answer: Int, val guess: Int)
-
 data class CountdownEvent(
     val id: String,
     val title: String,
@@ -239,33 +237,6 @@ class UsRepository(
                     .toMap()
             }.fallbackTo(emptyMap())
 
-    // --- Couple quiz ---
-
-    /** My own pick plus my guess at the partner's pick, both option indexes. */
-    suspend fun submitQuiz(dateKey: String, myAnswer: Int, guessForPartner: Int) {
-        coupleRef.collection("quiz").document(dateKey)
-            .set(
-                mapOf(myUid to mapOf("answer" to myAnswer, "guess" to guessForPartner)),
-                SetOptions.merge(),
-            )
-            .await()
-    }
-
-    /** uid → (answer, guess) for the given day. */
-    fun quizEntries(dateKey: String): Flow<Map<String, QuizEntry>> =
-        coupleRef.collection("quiz").document(dateKey).snapshots()
-            .map { doc ->
-                (doc.data ?: emptyMap())
-                    .entries
-                    .mapNotNull { (k, v) ->
-                        val m = v as? Map<*, *> ?: return@mapNotNull null
-                        val answer = (m["answer"] as? Number)?.toInt() ?: return@mapNotNull null
-                        val guess = (m["guess"] as? Number)?.toInt() ?: return@mapNotNull null
-                        k to QuizEntry(answer, guess)
-                    }
-                    .toMap()
-            }.fallbackTo(emptyMap())
-
     // --- Shared to-do list ---
 
     suspend fun addTodo(title: String) {
@@ -428,69 +399,6 @@ class UsRepository(
     suspend fun deleteVoiceLetter(id: String) {
         coupleRef.collection("voiceLetters").document(id).delete().await()
     }
-
-    // --- Question Roulette ---
-
-    val rouletteQuestions: List<String> = listOf(
-        "What's your favorite memory of us?",
-        "If we could travel anywhere right now, where would we go?",
-        "What's something I do that makes you smile?",
-        "What song reminds you of our relationship?",
-        "What's one thing you want us to try together?",
-        "When did you first know you loved me?",
-        "What's your favorite thing about our relationship?",
-        "What's a goal you have for us this year?",
-        "What's the most adventurous thing we've done?",
-        "How do you feel when we're together?",
-        "What's your favorite way to spend a lazy Sunday with me?",
-        "What's something you admire about me?",
-        "What's a small thing that means a lot to you?",
-        "If we had 24 hours together with no plans, what would we do?",
-        "What's your favorite thing I've cooked for you?",
-        "What made you fall for me?",
-        "What's a tradition you want us to keep?",
-        "What's something that always makes us laugh together?",
-        "What's your dream date night?",
-        "What's one thing you'd change about our routine?",
-        "What's the best surprise I've given you?",
-        "How has our relationship changed your life?",
-        "What's your favorite photo of us and why?",
-        "What's a skill you'd love to learn together?",
-        "What makes our relationship unique?",
-    )
-
-    suspend fun nextRouletteQuestion(): String? {
-        val snapshot = coupleRef.collection("roulette").document("state").get().await()
-        val used = (snapshot.get("usedIndices") as? List<*>)
-            ?.filterIsInstance<Number>()?.map { it.toInt() }?.toMutableSet() ?: mutableSetOf()
-        val total = rouletteQuestions.size
-        val available = (0 until total) - used
-        if (available.isEmpty()) {
-            coupleRef.collection("roulette").document("state")
-                .set(mapOf("usedIndices" to emptyList<Any>()), SetOptions.merge()).await()
-            return rouletteQuestions.random()
-        }
-        val idx = available.random()
-        used.add(idx)
-        coupleRef.collection("roulette").document("state")
-            .set(mapOf("usedIndices" to used.toList()), SetOptions.merge()).await()
-        return rouletteQuestions[idx]
-    }
-
-    suspend fun submitRouletteAnswer(questionIndex: Int, answer: String) {
-        val text = answer.trim()
-        if (text.isEmpty()) return
-        coupleRef.collection("roulette").document("state")
-            .set(
-                mapOf("answers" to mapOf(myUid to mapOf("questionIndex" to questionIndex, "answer" to text))),
-                SetOptions.merge(),
-            ).await()
-    }
-
-    fun rouletteState(): Flow<Map<String, Any?>> =
-        coupleRef.collection("roulette").document("state").snapshots()
-            .map { doc -> doc.data ?: emptyMap<String, Any?>() }
-            .fallbackTo(emptyMap())
 
     // --- Shared Countdown ---
 

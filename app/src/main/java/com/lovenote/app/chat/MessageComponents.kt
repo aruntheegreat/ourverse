@@ -37,8 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +61,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,7 +96,6 @@ internal fun MessageRow(
     playingVoice: Boolean,
     onVoiceToggle: () -> Unit,
     onReact: (String) -> Unit,
-    onGameClick: (gameId: String, gameType: String) -> Unit = { _, _ -> },
 ) {
     val dragScope = rememberCoroutineScope()
     val swipeOffset = remember { Animatable(0f) }
@@ -254,12 +250,6 @@ internal fun MessageRow(
                     }
                 } else if (message.isPhoto) {
                     PhotoBubble(message)
-                } else if (message.isGameInvite) {
-                    GameInviteBubble(
-                        message = message,
-                        mine = mine,
-                        onClick = { onGameClick(message.gameId, message.gameType) },
-                    )
                 } else {
                     Text(
                         text = message.body,
@@ -607,70 +597,4 @@ internal fun PhotoBubble(message: Message) {
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
     )
-}
-
-@Composable
-internal fun GameInviteBubble(
-    message: Message,
-    mine: Boolean,
-    onClick: () -> Unit,
-) {
-    val gameLabel = when (message.gameType) {
-        "tictactoe" -> "Tic Tac Toe"
-        "ludo" -> "Ludo"
-        "truthdare" -> "Truth or Dare"
-        "wordgame" -> "Word Game"
-        else -> "Game"
-    }
-    val gameEmoji = when (message.gameType) {
-        "tictactoe" -> "❌"
-        "ludo" -> "🎲"
-        "truthdare" -> "🔥"
-        "wordgame" -> "🔤"
-        else -> "🎮"
-    }
-
-    Column(
-        modifier = Modifier
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
-            )
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(text = gameEmoji, fontSize = 28.sp)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = gameLabel,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiaryContainer,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = message.body,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (mine) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-            else MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f),
-        )
-        Spacer(Modifier.height(6.dp))
-        Button(
-            onClick = onClick,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (mine) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.tertiary,
-            ),
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        ) {
-            Text(
-                text = if (mine) "View Game" else "Join Game",
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-    }
 }

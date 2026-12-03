@@ -7,8 +7,6 @@
     <!-- WelcomeScreen -->
     <string name="welcome_title_chat">Chat, Call &amp; Connect</string>
     <string name="welcome_subtitle_chat">Unlimited messages, voice notes, and video calls — all free, always.</string>
-    <string name="welcome_title_play">Play Together</string>
-    <string name="welcome_subtitle_play">Tic Tac Toe, Ludo, Truth or Dare, and Word Games — challenge your partner anytime.</string>
     <string name="welcome_title_sync">Stay in Sync</string>
     <string name="welcome_subtitle_sync">Daily mood check-ins, relationship questions, countdowns, and shared memories.</string>
     <string name="welcome_tagline">A tiny universe for two</string>
@@ -93,17 +91,6 @@
     <string name="label_you">You</string>
     <string name="label_them_heart">Them ❤</string>
     <string name="waiting_for_answer">Waiting for their answer\u2026</string>
-    <string name="couple_quiz_title">Couple quiz 🎯</string>
-    <string name="your_pick">Your pick:</string>
-    <string name="what_did_partner_pick">What did %1$s pick?</string>
-    <string name="lock_it_in">Lock it in</string>
-    <string name="quiz_picked_and_guessed">You picked \u201c%1$s\u201d and guessed they\'d pick \u201c%2$s\u201d.</string>
-    <string name="quiz_waiting_for_partner">Waiting for %1$s to play\u2026</string>
-    <string name="quiz_they_picked">They picked: \u201c%1$s\u201d</string>
-    <string name="quiz_guess_right">Your guess was right! 🎉</string>
-    <string name="quiz_guess_wrong">You guessed \u201c%1$s\u201d — not quite 😅</string>
-    <string name="quiz_partner_guessed_right">%1$s guessed your pick correctly too ❤</string>
-    <string name="quiz_partner_guessed_wrong">%1$s thought you\'d pick \u201c%2$s\u201d 😄</string>
     <string name="streak_day">%1$d day streak!</string>
     <string name="streak_365">A year of connection! You two are unstoppable.</string>
     <string name="streak_100">100 days! Your bond is incredible.</string>
@@ -133,13 +120,6 @@
     <string name="voice_caption_unknown_error">Unknown error</string>
     <string name="time_just_now">just now</string>
     <string name="time_yesterday">Yesterday</string>
-
-    <!-- RouletteSection -->
-    <string name="question_roulette_title">🎰 Question Roulette</string>
-    <string name="last_answers_label">Last answers:</string>
-    <string name="roulette_question_fallback">Question</string>
-    <string name="roulette_your_answer">Your answer</string>
-    <string name="skip_button">Skip</string>
 
     <!-- CountdownSection -->
     <string name="countdown_title">⏰ Countdown</string>

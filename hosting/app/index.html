@@ -84,10 +84,6 @@
   .uscard { background: #241a22; border: 1px solid #382631; border-radius: 18px; padding: 16px; }
   .uslabel { font-size: 12px; color: #ff5c8a; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
   .answerbox { background: #17131a; border-radius: 12px; padding: 10px; margin-top: 6px; }
-  .opt { display: block; width: 100%; text-align: left; background: #17131a; color: #f4eef2;
-         border: 1px solid #52394a; border-radius: 12px; padding: 10px 12px; margin-top: 6px;
-         font-size: 15px; font-weight: 400; }
-  .opt.on { background: #e91e63; border-color: #e91e63; color: #fff; }
   .qhint { font-size: 13px; color: #b09aa8; margin: 10px 0 4px; }
   .mood { width: 44px; height: 44px; border-radius: 50%; font-size: 20px; padding: 0;
           background: #17131a; border: 1px solid #52394a; }
@@ -177,12 +173,6 @@
       <div class="uslabel">Today's question</div>
       <div id="dq-question" style="font-weight:600;margin:6px 0 12px"></div>
       <div id="dq-body"></div>
-    </div>
-    <div class="gap"></div>
-    <div class="uscard">
-      <div class="uslabel">Couple quiz 🎯</div>
-      <div id="qz-question" style="font-weight:600;margin:6px 0 12px"></div>
-      <div id="qz-body"></div>
     </div>
     <div class="gap"></div>
     <div class="uscard">
@@ -508,7 +498,7 @@ function switchTab(t) {
   $("tabbtn-note").classList.toggle("on", t === "note");
 }
 
-// --- Us tab: daily question + couple quiz (same decks & rotation as Android) ---
+// --- Us tab: daily question (same deck & rotation as Android) ---
 const QUESTIONS = [
   "What's a small thing I do that makes you feel loved?",
   "What was your first impression of me, honestly?",
@@ -559,39 +549,10 @@ const QUESTIONS = [
   "If we had a pet together, what would we name it?",
   "What little thing did you notice about me today?",
 ];
-const QUIZ = [
-  ["Perfect vacation?", ["Beach 🏖", "Mountains 🏔", "City lights 🌆", "Cozy home 🏠"]],
-  ["Movie night pick?", ["Romance 💕", "Action 💥", "Horror 👻", "Comedy 😂"]],
-  ["Ideal breakfast?", ["Big & savory 🍳", "Sweet 🥞", "Just coffee ☕", "Sleep instead 😴"]],
-  ["Dream pet?", ["Dog 🐶", "Cat 🐱", "Bird 🐦", "No pets 🙅"]],
-  ["Rainy day plan?", ["Movies in bed 🎬", "Cooking together 🍲", "Board games 🎲", "Long nap 💤"]],
-  ["Superpower of choice?", ["Fly ✈", "Read minds 🧠", "Time travel ⏳", "Invisibility 🫥"]],
-  ["Go-to comfort food?", ["Noodles 🍜", "Pizza 🍕", "Momo 🥟", "Ice cream 🍨"]],
-  ["Morning person or night owl?", ["Early bird 🌅", "Night owl 🦉", "Depends ☯", "Always tired 😪"]],
-  ["Best gift to receive?", ["Something handmade 🎨", "Surprise trip 🧳", "Tech gadget 📱", "Just time together ⏰"]],
-  ["Karaoke song energy?", ["Romantic ballad 🎤", "Rock anthem 🎸", "Pop hit 💃", "Never singing 🙈"]],
-  ["Dream home?", ["City apartment 🏙", "Countryside house 🌾", "Beach cottage 🌊", "Mountain cabin 🌲"]],
-  ["Money windfall — first move?", ["Travel ✈", "Save it 🏦", "Shopping spree 🛍", "Gift for you ❤"]],
-  ["Party style?", ["Life of the party 🎉", "Small circle chat 🗣", "Quiet corner 🍹", "Rather stay home 🏡"]],
-  ["Scariest thing?", ["Spiders 🕷", "Heights 🪂", "Public speaking 🎙", "Nothing 😎"]],
-  ["Ideal date night?", ["Fancy dinner 🍷", "Street food walk 🌯", "Movie & cuddle 🛋", "Adventure day 🎢"]],
-  ["Phone habit?", ["Always replies fast ⚡", "Forgets phone exists 📵", "Endless scrolling 🌀", "Calls over texts 📞"]],
-  ["Cooking skills?", ["Chef level 👨‍🍳", "Can survive 🍚", "Instant noodles only 🍜", "Kitchen disaster 🔥"]],
-  ["Dream ride?", ["Motorbike 🏍", "Classic car 🚗", "Bicycle 🚲", "Chauffeur please 🧑‍✈️"]],
-  ["Weekend energy?", ["Out exploring 🥾", "Friends & family 👨‍👩‍👧", "Chores & order 🧹", "Full recharge mode 🔋"]],
-  ["Sweet or spicy?", ["Sweet tooth 🍬", "Spice lover 🌶", "Both, always 🤤", "Plain & simple 🍞"]],
-  ["Lost in a new city — what now?", ["Ask locals 🗣", "Map everything 🗺", "Wander happily 🚶", "Panic quietly 😅"]],
-  ["Favorite season?", ["Spring 🌸", "Summer ☀", "Autumn 🍁", "Winter ❄"]],
-  ["Game night pick?", ["Cards 🃏", "Video games 🎮", "Charades 🎭", "Just talking 💬"]],
-  ["Social media style?", ["Posts everything 📸", "Silent watcher 👀", "Meme sender 😹", "Barely online 🌿"]],
-];
-
 const epochDay = Math.floor(Date.now() / 86400000);
 const dateKey = new Date().toISOString().slice(0, 10);
 const dqIndex = epochDay % QUESTIONS.length;
-const qzIndex = (epochDay * 7 + 3) % QUIZ.length;
-let unsubDaily = null, unsubQuiz = null;
-let qzPick = null, qzGuess = null;
+let unsubDaily = null;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const partnerFirst = () => ($("p-name").textContent || "them").split(" ")[0];
 
@@ -600,8 +561,7 @@ let unsubMood = null, unsubMem = null;
 
 function watchUs() {
   $("dq-question").textContent = QUESTIONS[dqIndex];
-  $("qz-question").textContent = QUIZ[qzIndex][0];
-  watchDailyAndQuiz();
+  watchDaily();
 
   // Mood check-in (shared with Android via the couple's state doc)
   const stateRef = doc(db, "couples", coupleId, "state", "shared");
@@ -684,7 +644,7 @@ $("mem-save").onclick = async () => {
   $("mem-file").value = "";
 };
 
-function watchDailyAndQuiz() {
+function watchDaily() {
   unsubDaily && unsubDaily();
   unsubDaily = onSnapshot(doc(db, "couples", coupleId, "daily", dateKey), (snap) => {
     const answers = snap.get("answers") || {};
@@ -707,50 +667,6 @@ function watchDailyAndQuiz() {
     } else {
       box.innerHTML = `<div class="qhint">You</div><div class="answerbox">${esc(mine)}</div>
         <div class="qhint">Them ❤</div><div class="answerbox">${esc(theirs)}</div>`;
-    }
-  });
-
-  unsubQuiz && unsubQuiz();
-  unsubQuiz = onSnapshot(doc(db, "couples", coupleId, "quiz", dateKey), (snap) => {
-    const data = snap.data() || {};
-    const mine = data[me.uid];
-    const theirs = Object.entries(data).find(([k]) => k !== me.uid)?.[1];
-    const options = QUIZ[qzIndex][1];
-    const opt = (i) => options[i] ?? "?";
-    const box = $("qz-body");
-    if (!mine) {
-      const grid = (group) => options.map((o, i) =>
-        `<button class="opt" data-g="${group}" data-i="${i}">${esc(o)}</button>`).join("");
-      box.innerHTML = `<div class="qhint">Your pick:</div>${grid("pick")}
-        <div class="qhint">What did ${esc(partnerFirst())} pick?</div>${grid("guess")}
-        <div class="gap"></div>
-        <button id="qz-send" style="width:100%" disabled>Lock it in</button>`;
-      for (const b of box.querySelectorAll(".opt")) {
-        b.onclick = () => {
-          const group = b.dataset.g, i = Number(b.dataset.i);
-          if (group === "pick") qzPick = i; else qzGuess = i;
-          for (const x of box.querySelectorAll(`.opt[data-g="${group}"]`)) x.classList.remove("on");
-          b.classList.add("on");
-          $("qz-send").disabled = qzPick === null || qzGuess === null;
-        };
-      }
-      $("qz-send").onclick = async () => {
-        await setDoc(doc(db, "couples", coupleId, "quiz", dateKey),
-          { [me.uid]: { answer: qzPick, guess: qzGuess } }, { merge: true });
-      };
-    } else if (!theirs) {
-      box.innerHTML = `<div class="qhint">You picked “${esc(opt(mine.answer))}” and guessed
-        they'd pick “${esc(opt(mine.guess))}”.</div>
-        <div class="qhint">Waiting for ${esc(partnerFirst())} to play…</div>`;
-    } else {
-      const iWasRight = mine.guess === theirs.answer;
-      const theyWereRight = theirs.guess === mine.answer;
-      box.innerHTML = `<div class="qhint">They picked: “${esc(opt(theirs.answer))}”</div>
-        <div class="answerbox">${iWasRight ? "Your guess was right! 🎉"
-          : `You guessed “${esc(opt(mine.guess))}” — not quite 😅`}</div>
-        <div class="answerbox">${theyWereRight
-          ? esc(partnerFirst()) + " guessed your pick correctly too ❤"
-          : esc(partnerFirst()) + ` thought you'd pick “${esc(opt(theirs.guess))}” 😄`}</div>`;
     }
   });
 }
