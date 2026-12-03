@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
+import com.lovenote.app.ui.OurVerseLogo
 import com.lovenote.app.R
 import kotlinx.coroutines.launch
 
@@ -85,13 +86,19 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
         ) {
             Spacer(Modifier.height(24.dp))
 
-            Text(
-                text = stringResource(R.string.app_name),
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                letterSpacing = 1.sp,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OurVerseLogo(modifier = Modifier.size(32.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    letterSpacing = 1.sp,
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.welcome_tagline),

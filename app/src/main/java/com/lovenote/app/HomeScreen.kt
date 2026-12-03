@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Favorite
+import com.lovenote.app.ui.OurVerseLogo
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
@@ -247,26 +247,26 @@ internal fun Home(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         BottomBarItem(
-                            icon = Icons.Filled.Email,
+                            icon = { tint -> Icon(Icons.Filled.Email, null, tint = tint, modifier = Modifier.size(20.dp)) },
                             label = stringResource(R.string.tab_chat),
                             selected = screen == HomeScreen.CHAT || screen == HomeScreen.SETTINGS,
                             onClick = { navigate(HomeScreen.CHAT) },
                         )
                         BottomBarItem(
-                            icon = Icons.Filled.Favorite,
+                            icon = { OurVerseLogo(modifier = Modifier.size(24.dp)) },
                             label = stringResource(R.string.tab_us),
                             selected = screen == HomeScreen.US || screen == HomeScreen.MEMORIES ||
                                 screen == HomeScreen.TODOS || screen == HomeScreen.PING,
                             onClick = { navigate(HomeScreen.US) },
                         )
                         BottomBarItem(
-                            icon = Icons.Filled.Add,
+                            icon = { tint -> Icon(Icons.Filled.Add, null, tint = tint, modifier = Modifier.size(20.dp)) },
                             label = stringResource(R.string.tab_story),
                             selected = screen == HomeScreen.STORY,
                             onClick = { navigate(HomeScreen.STORY) },
                         )
                         BottomBarItem(
-                            icon = Icons.Filled.Star,
+                            icon = { tint -> Icon(Icons.Filled.Star, null, tint = tint, modifier = Modifier.size(20.dp)) },
                             label = stringResource(R.string.tab_vibe),
                             selected = screen == HomeScreen.VIBE || screen == HomeScreen.RITUAL_DETAIL,
                             onClick = { navigate(HomeScreen.VIBE) },
@@ -354,7 +354,7 @@ internal fun Home(
 
 @Composable
 private fun BottomBarItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: @Composable (androidx.compose.ui.graphics.Color) -> Unit,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -386,12 +386,7 @@ private fun BottomBarItem(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(20.dp),
-            )
+            icon(tint)
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
