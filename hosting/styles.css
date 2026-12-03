@@ -324,32 +324,8 @@ section.visible, .call-preview.visible { opacity: 1; transform: translateY(0); }
   transform: translateY(-4px);
 }
 
-.challenge-mark {
-  display: inline-grid;
-  width: 32px;
-  height: 32px;
-  margin-bottom: 20px;
-  place-items: center;
-  border: 1px solid #6b536f;
-  border-radius: 50%;
-  color: var(--pink);
-  font-size: .7rem;
-  font-weight: 700;
-}
-
-.challenge h3 { margin-bottom: 10px; }
-.challenge > p { min-height: 76px; margin: 0; color: var(--muted); }
-
-.solution {
-  display: grid;
-  gap: 5px;
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
-.solution strong { color: var(--pink); font-size: .9rem; }
-.solution span { color: var(--muted); font-size: .9rem; }
+.challenge h3 { margin-bottom: 8px; }
+.challenge > p { margin: 0; color: var(--muted); }
 
 .feature, .call-features > div {
   padding-block: 16px;
