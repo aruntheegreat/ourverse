@@ -110,16 +110,27 @@ object CallManager {
     private var session: Session? = null
     private var appContext: Context? = null
     private var ringback: ToneGenerator? = null
+    private var ringbackJob: Job? = null
 
     private fun markRinging(video: Boolean) {
         if ((state as? State.Outgoing)?.ringing == true) return
         state = State.Outgoing(video, ringing = true)
         ringback = runCatching {
             ToneGenerator(AudioManager.STREAM_VOICE_CALL, 70)
-        }.getOrNull()?.also { it.startTone(ToneGenerator.TONE_SUP_RINGTONE) }
+        }.getOrNull()?.also { tone ->
+            ringbackJob?.cancel()
+            ringbackJob = scope.launch {
+                while (session?.outgoing == true && (state as? State.Outgoing)?.ringing == true) {
+                    tone.startTone(ToneGenerator.TONE_SUP_RINGTONE, 2_000)
+                    delay(4_000)
+                }
+            }
+        }
     }
 
     private fun stopRingback() {
+        ringbackJob?.cancel()
+        ringbackJob = null
         ringback?.stopTone()
         ringback?.release()
         ringback = null

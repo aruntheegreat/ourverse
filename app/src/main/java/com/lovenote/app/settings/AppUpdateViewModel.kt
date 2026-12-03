@@ -63,6 +63,8 @@ internal class AppUpdateViewModel(application: Application) : AndroidViewModel(a
                     available = newer
                     if (newer == null) checkStatus = R.string.up_to_date
                 }
+            } catch (_: Exception) {
+                checkStatus = R.string.update_check_error
             } finally {
                 checking = false
             }
@@ -77,7 +79,6 @@ internal class AppUpdateViewModel(application: Application) : AndroidViewModel(a
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.url)))
             downloadFailed = false
-            dismissUpdate(update)
         } catch (_: ActivityNotFoundException) {
             downloadFailed = true
         } catch (_: SecurityException) {

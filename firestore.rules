@@ -256,6 +256,28 @@ service cloud.firestore {
 
       match /state/{stateId} {
         allow read: if isMember(coupleId);
+        // Listening is shared session state. The sender controls playback,
+        // while the other member may only answer the invitation.
+        allow create: if stateId == 'listening' && isMember(coupleId)
+          && request.resource.data.keys().hasOnly(['id', 'sender', 'video', 'title', 'status', 'created'])
+          && request.resource.data.sender == request.auth.uid
+          && request.resource.data.id is string && request.resource.data.id.size() <= 64
+          && request.resource.data.video is string && request.resource.data.video.matches('^[A-Za-z0-9_-]{11}$')
+          && request.resource.data.title is string && request.resource.data.title.size() <= 200
+          && request.resource.data.status == 'pending';
+        allow update: if stateId == 'listening' && isMember(coupleId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            request.auth.uid == resource.data.get('sender', null)
+              ? ['position', 'running', 'changed']
+              : ['status', 'answered']
+          )
+          && (request.auth.uid == resource.data.get('sender', null)
+            ? request.resource.data.get('position', 0) is number
+              && request.resource.data.get('position', 0) >= 0
+              && request.resource.data.get('running', false) is bool
+            : resource.data.get('status', null) == 'pending'
+              && request.resource.data.get('status', null) in ['accepted', 'declined']);
+        allow delete: if isMember(coupleId);
         allow create: if isMember(coupleId)
           && onlyMyKeys('moods')
           && onlyMyKeys('typing');
