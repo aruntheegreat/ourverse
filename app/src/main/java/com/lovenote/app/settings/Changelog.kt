@@ -3,6 +3,9 @@ package com.lovenote.app.settings
 /** Release notes shown in the "What's new" dialog after each update. */
 object Changelog {
     private val NOTES = mapOf(
+        60L to listOf(
+            "OurVerse has a refreshed app logo across the welcome screen, sign-in screen, and navigation.",
+        ),
         59L to listOf(
             "Hear ringback while your partner’s phone rings on voice and video calls.",
             "Share a song from YouTube Music directly to OurVerse. Preview its details, add it to Soundtrack, and play it together in Vibe.",
