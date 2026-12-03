@@ -55,6 +55,14 @@ service cloud.firestore {
           .affectedKeys().hasOnly([request.auth.uid]);
     }
 
+    // Moods, typing and daily answers are written by replacing the whole map
+    // with just the caller's key, which drops the partner's entry. For those
+    // maps either shape is accepted — but the partner's key can never be
+    // given a new value.
+    function onlyMyKeysOrChanged(field) {
+      return onlyMyKeys(field) || onlyMyKeyChanged(field);
+    }
+
     // Documents that record who sent or made them can only be created by that
     // person…
     function authorIsMe(data) {
@@ -112,13 +120,13 @@ service cloud.firestore {
       // An invite always points at a couple its creator belongs to.
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['coupleId', 'createdBy'])
-        && request.resource.data.createdBy == request.auth.uid
-        && isMemberOf(request.resource.data.coupleId);
+        && request.resource.data.get('createdBy', null) == request.auth.uid
+        && isMemberOf(request.resource.data.get('coupleId', null));
 
       // Burned by the inviter, or by either member once the partner joined.
       // A stranger who guesses a code cannot silently break a pending pairing.
       allow delete: if request.auth != null && (
-        resource.data.createdBy == request.auth.uid
+        resource.data.get('createdBy', null) == request.auth.uid
         || isMemberOf(resource.data.get('coupleId', null))
       );
     }
@@ -171,17 +179,19 @@ service cloud.firestore {
 
         // Nobody may post a message as their partner.
         allow create: if isMember(coupleId)
-          && request.resource.data.senderUid == request.auth.uid;
+          && request.resource.data.get('senderUid', null) == request.auth.uid;
 
+        // Fields are read with get() so that messages written by older
+        // versions, which lack senderUid or once, can still be updated.
         allow update: if isMember(coupleId)
-          && request.resource.data.senderUid == resource.data.senderUid
+          && request.resource.data.get('senderUid', null) == resource.data.get('senderUid', null)
           && (
             // The sender may edit the text of their own text message. Photos
             // and voice notes are excluded, so a view-once photo cannot be
             // swapped for another one after the partner has seen it.
             (
-              resource.data.senderUid == request.auth.uid
-              && resource.data.type == 'text'
+              resource.data.get('senderUid', null) == request.auth.uid
+              && resource.data.get('type', null) == 'text'
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly(['body', 'editedAt'])
             )
@@ -194,8 +204,8 @@ service cloud.firestore {
             // A view-once photo is burnt exactly once: body cleared, nothing
             // else touched.
             || (
-              resource.data.once == true
-              && request.resource.data.body == ''
+              resource.data.get('once', false) == true
+              && request.resource.data.get('body', null) == ''
               && request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly(['body'])
             )
@@ -221,7 +231,7 @@ service cloud.firestore {
           && onlyMyKeys('answers');
         allow update: if isMember(coupleId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers'])
-          && onlyMyKeyChanged('answers');
+          && onlyMyKeysOrChanged('answers');
         allow delete: if isMember(coupleId);
       }
 
@@ -246,8 +256,8 @@ service cloud.firestore {
           && onlyMyKeys('moods')
           && onlyMyKeys('typing');
         allow update: if isMember(coupleId)
-          && onlyMyKeyChanged('moods')
-          && onlyMyKeyChanged('typing');
+          && onlyMyKeysOrChanged('moods')
+          && onlyMyKeysOrChanged('typing');
         allow delete: if isMember(coupleId);
       }
 
@@ -255,7 +265,7 @@ service cloud.firestore {
       match /roulette/{stateId} {
         allow read: if isMember(coupleId);
         allow create: if isMember(coupleId) && onlyMyKeys('answers');
-        allow update: if isMember(coupleId) && onlyMyKeyChanged('answers');
+        allow update: if isMember(coupleId) && onlyMyKeysOrChanged('answers');
         allow delete: if isMember(coupleId);
       }
 

@@ -11,16 +11,25 @@ jobs:
     name: Security-rules tests (Firestore emulator)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       # The Firestore emulator runs on the JVM.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
       - run: npm ci
-      - run: npm run test:rules
+      - name: Firestore emulator tests
+        run: |
+          set +e
+          npm run test:rules 2>&1 | tee rules-test.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            node scripts/ci-report-rules.mjs rules-test.log
+          fi
+          exit "$status"
       - run: python3 scripts/check_couple_collections.py
