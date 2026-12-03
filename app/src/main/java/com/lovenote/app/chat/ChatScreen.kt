@@ -953,7 +953,7 @@ fun ChatScreen(
                                         if (editTarget != null) {
                                             runCatching { repository.edit(editTarget.id, text) }
                                         } else {
-                                            repository.send(text, replyTo = replyTarget)
+                                            runCatching { repository.send(text, replyTo = replyTarget) }
                                         }
                                     }
                                 }

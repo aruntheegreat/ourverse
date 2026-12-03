@@ -1,0 +1,14 @@
+{
+  "name": "ourverse",
+  "private": true,
+  "description": "Dev-only tooling for OurVerse: Firestore security-rules tests. The Android app does not depend on Node.",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore --project demo-ourverse \"node --test firestore.rules.test.mjs\"",
+    "check:collections": "python3 scripts/check_couple_collections.py"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0",
+    "firebase-tools": "15.38.0"
+  }
+}
