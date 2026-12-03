@@ -191,6 +191,7 @@
     <string name="update_available_message">Version %1$s is ready. It will download in your browser — open the file when it finishes to install.</string>
     <string name="update_download_error">Couldn\'t open the browser. Try again.</string>
     <string name="download_button">Download</string>
+    <string name="update_now">Update now</string>
     <string name="later_button">Later</string>
     <string name="about_dialog_title">OurVerse ❤</string>
     <string name="about_dialog_body">Version %1$s\n\nOurVerse is a tiny universe for two people: chat with your partner, leave little notes on each other\'s home screen, and keep them close as your wallpaper.\n\nMade with love, for the two of you.\n\nDeveloper: Arun Adhikari</string>

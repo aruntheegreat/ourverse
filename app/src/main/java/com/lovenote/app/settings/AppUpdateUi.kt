@@ -20,6 +20,8 @@ import com.lovenote.app.R
 
 @Composable
 internal fun AppUpdateDialogs(updates: AppUpdateViewModel) {
+    val update = updates.prompt
+    val context = LocalContext.current
     if (updates.showWhatsNew) {
         AlertDialog(
             onDismissRequest = updates::dismissWhatsNew,
@@ -33,14 +35,20 @@ internal fun AppUpdateDialogs(updates: AppUpdateViewModel) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = updates::dismissWhatsNew) {
-                    Text(stringResource(R.string.whats_new_confirm))
+                Column {
+                    if (update != null) {
+                        TextButton(onClick = { updates.download(context, update) }) {
+                            Text(stringResource(R.string.update_now))
+                        }
+                    }
+                    TextButton(onClick = updates::dismissWhatsNew) {
+                        Text(stringResource(R.string.whats_new_confirm))
+                    }
                 }
             },
         )
     } else {
-        val update = updates.prompt ?: return
-        val context = LocalContext.current
+        val update = update ?: return
         AlertDialog(
             onDismissRequest = { updates.dismissUpdate(update) },
             title = { Text(stringResource(R.string.update_available_title)) },
