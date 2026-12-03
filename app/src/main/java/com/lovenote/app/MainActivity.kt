@@ -37,11 +37,29 @@ import com.lovenote.app.ui.theme.LoveNoteTheme
 
 class MainActivity : ComponentActivity() {
 
+    private var sharedTrack by mutableStateOf<String?>(null)
+
+    private fun readSharedTrack(intent: Intent): String? {
+        if (intent.action != Intent.ACTION_SEND || intent.type != "text/plain") return null
+        val track = com.lovenote.app.vibe.sharedYoutubeTrack(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
+        if (track == null) {
+            android.widget.Toast.makeText(this, "Share a YouTube Music song link to add it to Soundtrack.", android.widget.Toast.LENGTH_LONG).show()
+        }
+        return track
+    }
+
+    private fun clearSharedTrack() {
+        sharedTrack = null
+        if (intent.action == Intent.ACTION_SEND) intent.action = null
+        intent.removeExtra(Intent.EXTRA_TEXT)
+    }
+
     private var notificationRoute by mutableStateOf<NotificationRoute?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        sharedTrack = readSharedTrack(intent)
         notificationRoute = NotificationRoute.from(intent)
     }
 
@@ -70,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        sharedTrack = readSharedTrack(intent)
         notificationRoute = NotificationRoute.from(intent)
         com.lovenote.app.settings.AppSettings.load(this)
         com.lovenote.app.notify.ListenerService.start(this)
@@ -92,6 +111,8 @@ class MainActivity : ComponentActivity() {
                     !signedIn -> SignInScreen(onSignedIn = { signedIn = true })
                     else -> PairedGate(
                         updates = updates,
+                        sharedTrack = sharedTrack,
+                        onTrackHandled = ::clearSharedTrack,
                         route = notificationRoute,
                         onRouteHandled = ::consumeNotificationRoute,
                         onLoggedOut = {
@@ -116,6 +137,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PairedGate(
     updates: AppUpdateViewModel,
+    sharedTrack: String?,
+    onTrackHandled: () -> Unit,
     route: NotificationRoute?,
     onRouteHandled: () -> Unit,
     onLoggedOut: () -> Unit,
@@ -151,6 +174,8 @@ private fun PairedGate(
                     Home(
                         coupleId = coupleId,
                         updates = updates,
+                        sharedTrack = sharedTrack,
+                        onTrackHandled = onTrackHandled,
                         route = route,
                         onRouteHandled = onRouteHandled,
                         onLoggedOut = onLoggedOut,

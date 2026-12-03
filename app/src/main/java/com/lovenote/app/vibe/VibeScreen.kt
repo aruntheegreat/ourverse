@@ -82,6 +82,8 @@ import androidx.compose.ui.res.stringResource
 @Composable
 fun VibeScreen(
     vm: VibeViewModel,
+    sharedTrack: String?,
+    onTrackHandled: () -> Unit,
     onRitualDetail: (String) -> Unit,
     onShareSong: (uri: String, source: String, title: String, artist: String, albumArtUrl: String?, audioUrl: String?) -> Unit = { _, _, _, _, _, _ -> },
 ) {
@@ -169,6 +171,16 @@ fun VibeScreen(
     val invite by remember(repository) { repository.listeningInvite() }.collectAsStateWithLifecycle(initialValue = null)
     var sessionId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var localSong by remember { mutableStateOf<SharedSong?>(null) }
+    val inCall = com.lovenote.app.call.CallManager.state != com.lovenote.app.call.CallManager.State.Idle
+    LaunchedEffect(inCall) {
+        if (inCall) {
+            player.pause()
+            localSong = null
+            val closing = sessionId
+            sessionId = null
+            if (closing != null) runCatching { repository.closeInvite(closing) }
+        }
+    }
     val current = invite
     val active = current?.takeIf { it.id == sessionId }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -197,7 +209,7 @@ fun VibeScreen(
             dismissButton = { TextButton(onClick = { respond(false) }) { Text("Decline") } })
     }
     val video = localSong?.let { youtubeId(it.uri) } ?: active?.video
-    if (video != null) {
+    if (video != null && !inCall) {
         MusicPlayer(video, localSong?.title ?: active?.title.orEmpty(),
             active, active?.sender == repository.myUid,
             when {
@@ -214,12 +226,14 @@ fun VibeScreen(
         }
     }
 
-    if (showShareSheet) {
+    if (showShareSheet || sharedTrack != null) {
         ShareSongSheet(
-            onDismiss = { showShareSheet = false },
+            initialLink = sharedTrack.orEmpty(),
+            onDismiss = { showShareSheet = false; onTrackHandled() },
             onShare = { uri, source, title, artist, albumArt, audioUrl ->
                 onShareSong(uri, source, title, artist, albumArt, audioUrl)
                 showShareSheet = false
+                onTrackHandled()
             },
         )
     }

@@ -58,7 +58,7 @@ internal object Notifier {
         video: Boolean,
         remainingMillis: Long,
     ) {
-        if (remainingMillis <= 0 || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        if (ringingId == id || remainingMillis <= 0 || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         val manager = context.getSystemService(NotificationManager::class.java)
         val open = NotificationRoute(NotificationRoute.CALL, coupleId, id).open(context, 20)
         val answer = NotificationRoute(NotificationRoute.ANSWER, coupleId, id).open(context, 21)
@@ -84,7 +84,7 @@ internal object Notifier {
         if (!AppVisibility.appVisible && (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent())) {
             notification.setFullScreenIntent(open, true)
         }
-        if (ringingId != id) manager.cancel(CALL_ID)
+        manager.cancel(CALL_ID)
         ringingId = id
         manager.notify(CALL_ID, notification.build().apply {
             flags = flags or Notification.FLAG_INSISTENT

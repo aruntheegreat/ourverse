@@ -90,6 +90,8 @@ internal enum class HomeScreen {
 internal fun Home(
     coupleId: String,
     updates: AppUpdateViewModel,
+    sharedTrack: String?,
+    onTrackHandled: () -> Unit,
     route: NotificationRoute?,
     onRouteHandled: () -> Unit,
     onLoggedOut: () -> Unit,
@@ -160,6 +162,10 @@ internal fun Home(
 
     BackHandler(enabled = backStack.isNotEmpty()) {
         screen = backStack.removeAt(backStack.lastIndex)
+    }
+
+    LaunchedEffect(sharedTrack) {
+        if (sharedTrack != null) navigate(HomeScreen.VIBE)
     }
 
     LaunchedEffect(route) {
@@ -317,6 +323,8 @@ internal fun Home(
                         )
                         HomeScreen.VIBE -> VibeScreen(
                             vm = vibeViewModel,
+                            sharedTrack = sharedTrack,
+                            onTrackHandled = onTrackHandled,
                             onRitualDetail = { id ->
                                 selectedRitualId = id
                                 navigate(HomeScreen.RITUAL_DETAIL)

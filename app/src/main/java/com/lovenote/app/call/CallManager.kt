@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceInfo
+import android.media.ToneGenerator
 import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
@@ -108,6 +109,22 @@ object CallManager {
     private var myUid: String? = null
     private var session: Session? = null
     private var appContext: Context? = null
+    private var ringback: ToneGenerator? = null
+
+    private fun markRinging(video: Boolean) {
+        if ((state as? State.Outgoing)?.ringing == true) return
+        state = State.Outgoing(video, ringing = true)
+        ringback = runCatching {
+            ToneGenerator(AudioManager.STREAM_VOICE_CALL, 70)
+        }.getOrNull()?.also { it.startTone(ToneGenerator.TONE_SUP_RINGTONE) }
+    }
+
+    private fun stopRingback() {
+        ringback?.stopTone()
+        ringback?.release()
+        ringback = null
+    }
+
     private var factory: PeerConnectionFactory? = null
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
@@ -162,6 +179,10 @@ object CallManager {
         val incoming = Session(doc, signal.id, signal.video, false, signal.legacy)
         session = incoming
         state = State.Incoming(signal.video, signal.id)
+        appContext?.let { context ->
+            Notifier.notifyIncomingCall(context, incoming.coupleId, signal.id,
+                context.getString(R.string.default_name_partner), signal.video, signal.ringRemainingMillis())
+        }
         setTimeout(incoming, signal.ringRemainingMillis()) { finish(incoming, status = null) }
     }
 
@@ -183,6 +204,7 @@ object CallManager {
             "accepted" -> {
                 if (!current.outgoing || current.answerReceived || signal.answer == null) return
                 current.answerReceived = true
+                stopRingback()
                 state = State.Connecting(current.video)
                 setTimeout(current, CONNECTION_TIMEOUT_MILLIS) { fail(current) }
                 runCall(current) {
@@ -198,7 +220,7 @@ object CallManager {
             "declined" -> finish(current, status = null, message = R.string.call_declined_notice.takeIf { current.outgoing })
             "ended" -> finish(current, status = null)
             "ringing" -> if (current.outgoing && state is State.Outgoing) {
-                state = State.Outgoing(current.video, ringing = true)
+                markRinging(current.video)
             }
         }
     }
@@ -245,7 +267,7 @@ object CallManager {
             current.localCandidates.forEach { publishCandidate(current, it) }
             current.localCandidates.clear()
             if (!current.answerReceived) {
-                state = State.Outgoing(video, ringing = true)
+                markRinging(video)
                 setTimeout(current, RING_TIMEOUT_MILLIS) {
                     finish(current, message = R.string.call_no_answer)
                 }
@@ -637,6 +659,7 @@ object CallManager {
     private fun finish(current: Session, status: String? = "ended", message: Int? = null) {
         if (session !== current) return
         if (status != null && current.published) updateSignal(current, status)
+        stopRingback()
         current.job.cancel()
         current.mediaReady.cancel()
         current.candidateListener?.remove()

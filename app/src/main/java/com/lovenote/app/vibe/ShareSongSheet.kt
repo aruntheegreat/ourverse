@@ -28,13 +28,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -43,22 +43,36 @@ import java.net.URL
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareSongSheet(
+    initialLink: String,
     onDismiss: () -> Unit,
     onShare: (uri: String, source: String, title: String, artist: String, albumArtUrl: String?, audioUrl: String?) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var mode by remember { mutableStateOf(0) }
-    var uriInput by remember { mutableStateOf("") }
+    var uriInput by androidx.compose.runtime.saveable.rememberSaveable(initialLink) { mutableStateOf(initialLink) }
     var manualTitle by remember { mutableStateOf("") }
     var manualArtist by remember { mutableStateOf("") }
-    var fetchedTitle by remember { mutableStateOf<String?>(null) }
-    var fetchedArtist by remember { mutableStateOf<String?>(null) }
-    var fetchedAlbumArt by remember { mutableStateOf<String?>(null) }
+    var fetchedTitle by remember(uriInput) { mutableStateOf<String?>(null) }
+    var fetchedArtist by remember(uriInput) { mutableStateOf<String?>(null) }
+    var fetchedAlbumArt by remember(uriInput) { mutableStateOf<String?>(null) }
     var fetchError by remember { mutableStateOf<String?>(null) }
-    var isFetching by remember { mutableStateOf(false) }
+    var isFetching by remember(uriInput) { mutableStateOf(extractTrackId(uriInput.trim()) != null) }
     var audioLink by remember { mutableStateOf("") }
     val context = LocalContext.current
+
+    val link = uriInput.trim()
+    val trackId = extractTrackId(link)
+    LaunchedEffect(uriInput) {
+        fetchError = null
+        if (trackId == null) return@LaunchedEffect
+        delay(350)
+        val details = withContext(Dispatchers.IO) { fetchTrackMetadata(link) }
+        fetchedTitle = details?.first
+        fetchedArtist = details?.second
+        fetchedAlbumArt = details?.third
+        if (details == null) fetchError = context.getString(R.string.share_fetch_error)
+        isFetching = false
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -147,63 +161,51 @@ fun ShareSongSheet(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        if (uriInput.isBlank()) return@Button
-                        scope.launch {
-                            isFetching = true
-                            fetchError = null
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching { fetchTrackMetadata(uriInput.trim()) }.getOrNull()
-                            }
-                            if (result != null) {
-                                fetchedTitle = result.first
-                                fetchedArtist = result.second
-                                fetchedAlbumArt = result.third
-                            } else {
-                                fetchError = context.getString(R.string.share_fetch_error)
-                            }
-                            isFetching = false
-                        }
-                    },
-                    enabled = uriInput.isNotBlank() && !isFetching,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                ) { Text(stringResource(R.string.share_fetch_details)) }
-
-                Spacer(Modifier.height(8.dp))
-
+                OutlinedButton(onClick = {
+                    val music = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://music.youtube.com/"))
+                    try {
+                        context.startActivity(music)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        fetchError = "No app can open YouTube Music."
+                    }
+                }) { Text("Browse YouTube Music") }
+                Text("In YouTube Music, share a song to OurVerse to add it here.",
+                    style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = audioLink,
-                    onValueChange = { audioLink = it },
-                    label = { Text(stringResource(R.string.share_audio_link_label)) },
-                    placeholder = { Text(stringResource(R.string.share_audio_link_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.share_audio_link_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (youtubeId(link) == null) {
+                    OutlinedTextField(
+                        value = audioLink,
+                        onValueChange = { audioLink = it },
+                        label = { Text(stringResource(R.string.share_audio_link_label)) },
+                        placeholder = { Text(stringResource(R.string.share_audio_link_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.share_audio_link_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
 
                 Button(
                     onClick = {
                         val title = fetchedTitle ?: manualTitle.ifBlank { "Unknown" }
                         val artist = fetchedArtist ?: "Unknown"
-                        onShare(uriInput.trim(), if (youtubeId(uriInput.trim()) != null) "youtube" else "spotify", title, artist, fetchedAlbumArt, audioLink.trim().ifBlank { null })
+                        val youtube = youtubeId(link)
+                        onShare(link, if (youtube != null) "youtube" else "spotify", title, artist, fetchedAlbumArt,
+                            audioLink.trim().takeIf { youtube == null && it.isNotEmpty() })
                     },
-                    enabled = uriInput.isNotBlank(),
+                    enabled = trackId != null && !isFetching,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
                     ),
-                ) { Text(stringResource(R.string.share_anyway)) }
+                ) { Text(stringResource(if (fetchError == null) R.string.share_button else R.string.share_anyway)) }
             } else {
                 OutlinedTextField(
                     value = manualTitle,
@@ -277,6 +279,6 @@ private fun fetchTrackMetadata(uri: String): Triple<String, String, String?>? {
 }
 
 internal fun extractTrackId(uri: String): String? {
-    val spotifyPattern = Regex("""(?:spotify:track:|https?://open\.spotify\.com/track/)([a-zA-Z0-9]+)""")
-    return youtubeId(uri) ?: spotifyPattern.find(uri)?.groupValues?.get(1)
+    val spotifyPattern = Regex("""(?:spotify:track:|https?://open\.spotify\.com/(?:intl-[a-z]+/)?track/)([a-zA-Z0-9]+)(?:[?#][^\s]*)?""")
+    return youtubeId(uri) ?: spotifyPattern.matchEntire(uri)?.groupValues?.get(1)
 }

@@ -3,6 +3,10 @@ package com.lovenote.app.settings
 /** Release notes shown in the "What's new" dialog after each update. */
 object Changelog {
     private val NOTES = mapOf(
+        59L to listOf(
+            "Hear ringback while your partner’s phone rings on voice and video calls.",
+            "Share a song from YouTube Music directly to OurVerse. Preview its details, add it to Soundtrack, and play it together in Vibe.",
+        ),
         58L to listOf(
             "Share a YouTube Music track in Vibe and play it inside OurVerse.",
             "Invite your partner to listen together. They can join or decline. Update both phones to use shared playback.",

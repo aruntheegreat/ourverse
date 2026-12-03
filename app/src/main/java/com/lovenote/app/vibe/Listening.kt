@@ -32,7 +32,7 @@ private val videoId = Regex("[A-Za-z0-9_-]{11}")
 
 internal fun youtubeId(link: String): String? {
     val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null
-    if (uri.scheme != "https") return null
+    if (uri.scheme != "https" || uri.rawUserInfo != null || uri.port != -1) return null
     val id = when (uri.host?.lowercase()) {
         "youtu.be" -> uri.path.removePrefix("/")
         "music.youtube.com", "youtube.com", "www.youtube.com", "m.youtube.com" ->
@@ -41,6 +41,11 @@ internal fun youtubeId(link: String): String? {
     }
     return id?.takeIf(videoId::matches)
 }
+
+internal fun sharedYoutubeTrack(text: String): String? =
+    text.take(8192).split(Regex("""\s+""")).firstNotNullOfOrNull { token ->
+        youtubeId(token)?.let { "https://music.youtube.com/watch?v=$it" }
+    }
 
 data class ListeningInvite(val id: String, val video: String, val title: String, val sender: String,
     val status: String, val created: Long, val answered: Long, val position: Double, val running: Boolean, val changed: Long) {
@@ -94,9 +99,10 @@ internal fun MusicPlayer(video: String, title: String, session: ListeningInvite?
     }
     AlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
         Column {
-            key(video, started) {
+            key(video) {
                 AndroidView(modifier = Modifier.fillMaxWidth().height(220.dp), factory = { context ->
                     WebView(context).apply {
+                        settings.domStorageEnabled = true
                         settings.javaScriptEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
                         settings.allowFileAccess = false
@@ -109,8 +115,13 @@ internal fun MusicPlayer(video: String, title: String, session: ListeningInvite?
                             <script>function onYouTubeIframeAPIReady(){
                               window.p=new YT.Player('player',{videoId:'$video',playerVars:{playsinline:1,origin:'$origin'},
                                 events:{onReady:function(e){
-                                  if ($started > 0) e.target.seekTo(Math.max(0,(Date.now()-$started)/1000),true);
-                                  e.target.playVideo();
+                                  if ($started > 0) {
+                                    var position = ${session?.position ?: 0.0};
+                                    if (${session?.running != false}) position += Math.max(0,(Date.now()-${session?.changed?.takeIf { it > 0 } ?: started})/1000);
+                                    e.target.seekTo(position,true);
+                                  }
+                                  if (${started == 0L || session?.running != false}) e.target.playVideo();
+                                  else e.target.pauseVideo();
                                 },onError:function(){document.body.textContent='YouTube could not play this track here.'}}
                               });
                             }</script>
@@ -121,6 +132,16 @@ internal fun MusicPlayer(video: String, title: String, session: ListeningInvite?
                 }, onRelease = { if (web === it) web = null; it.loadUrl("about:blank"); it.destroy() })
             }
             Text(status)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = {
+                val link = android.net.Uri.parse("https://music.youtube.com/watch?v=$video")
+                try {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, link))
+                    close()
+                } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(context, "No app can open YouTube Music.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { Text("Open in YouTube Music") }
         }
     }, confirmButton = { TextButton(onClick = close) { Text("Close player") } })
 }
