@@ -20,6 +20,12 @@ body {
 }
 
 a { color: inherit; }
+a, summary, button { cursor: pointer; }
+
+a:not(.button):hover {
+  color: var(--pink);
+  text-decoration-color: currentColor;
+}
 
 :focus-visible {
   outline: 3px solid var(--pink);
@@ -70,6 +76,7 @@ main:focus { outline: none; }
 }
 
 .brand img { border-radius: 9px; }
+.brand:hover { color: var(--text); }
 
 nav {
   display: flex;
@@ -160,9 +167,10 @@ h3, .call-features dt {
   font-weight: 700;
   text-align: center;
   text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
 
-.button:hover { background: #ffd1de; }
+.button:hover { background: #ffd1de; transform: translateY(-1px); }
 
 .button.secondary {
   border-color: #766781;
@@ -253,6 +261,12 @@ section {
 .feature, .call-features > div {
   padding-block: 16px;
   border-top: 1px solid var(--line);
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.feature:hover, .call-features > div:hover {
+  border-color: var(--pink);
+  transform: translateY(-2px);
 }
 
 .feature-grid { margin-top: 22px; }
@@ -291,9 +305,11 @@ details p { padding: 0 0 16px; }
 
 summary {
   padding-block: 14px;
-  cursor: pointer;
   font-weight: 600;
+  transition: color 160ms ease;
 }
+
+summary:hover { color: var(--pink); }
 
 summary::marker { color: var(--pink); }
 
@@ -313,4 +329,5 @@ footer { border-top: 1px solid var(--line); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
