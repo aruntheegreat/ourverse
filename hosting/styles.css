@@ -135,6 +135,11 @@ h3, .call-features dt {
 
 .intro { font-size: 1.125rem; }
 
+.story {
+  margin-top: 14px;
+  font-size: 1rem;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
