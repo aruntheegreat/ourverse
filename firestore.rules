@@ -2,80 +2,112 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function coupleDoc(coupleId) {
+      return get(/databases/$(database)/documents/couples/$(coupleId));
+    }
+
     function isMember(coupleId) {
-      return request.auth != null
-        && request.auth.uid in get(/databases/$(database)/documents/couples/$(coupleId))
-            .data.get('members', []);
+      return signedIn()
+        && request.auth.uid in coupleDoc(coupleId).data.get('members', []);
+    }
+
+    function sharesCouple(uid, coupleId) {
+      let members = coupleDoc(coupleId).data.get('members', []);
+      return request.auth.uid in members && uid in members;
     }
 
     match /users/{uid} {
-      // Readable only by yourself and your paired partner. get() with a
-      // default so a doc without coupleId is a clean deny, not an
-      // evaluation error (which kills the client's listener).
-      allow read: if request.auth != null && (
+      // Profile links are client-written. Check both users against the couple.
+      allow read: if signedIn() && (
         request.auth.uid == uid
         || (
-          resource.data.get('coupleId', null) != null
-          && get(/databases/$(database)/documents/users/$(request.auth.uid))
-              .data.get('coupleId', null)
-              == resource.data.coupleId
+          resource.data.get('coupleId', null) is string
+          && sharesCouple(uid, resource.data.coupleId)
         )
       );
-      allow write: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+          ['displayName', 'photoUrl', 'coupleId', 'lastActiveAt'],
+        );
+      allow delete: if signedIn() && request.auth.uid == uid;
     }
 
     // Invite-code lookup: get-only (no listing), so codes can't be enumerated.
     match /invites/{code} {
-      allow get: if request.auth != null;
-      allow create: if request.auth != null
+      allow get: if signedIn();
+      allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['coupleId', 'createdBy'])
-        && request.resource.data.createdBy == request.auth.uid;
-      allow delete: if request.auth != null;
+        && request.resource.data.createdBy == request.auth.uid
+        && coupleDoc(request.resource.data.coupleId).data.get('inviteCode', null) == code
+        && request.auth.uid in coupleDoc(request.resource.data.coupleId).data.get('members', []);
+      // The creator may remove an unused invite; a member may remove it after
+      // the partner has joined. Nobody else can touch it.
+      allow delete: if signedIn() && (
+        resource.data.get('createdBy', '') == request.auth.uid
+        || isMember(resource.data.get('coupleId', ''))
+      );
     }
 
     match /couples/{coupleId} {
       // Members only — except a still-forming couple, which the invited
       // partner (who got the id from the invite doc) must be able to read.
-      allow get: if request.auth != null && (
+      allow get: if signedIn() && (
         request.auth.uid in resource.data.get('members', [])
         || resource.data.get('members', []).size() < 2
       );
-      allow list: if request.auth != null
+      allow list: if signedIn()
         && request.auth.uid in resource.data.get('members', []);
 
       // Creating a couple: you are its only member.
-      allow create: if request.auth != null
+      allow create: if signedIn()
         && request.resource.data.members is list
         && request.resource.data.members.size() == 1
-        && request.resource.data.members[0] == request.auth.uid;
+        && request.resource.data.members[0] == request.auth.uid
+        && request.resource.data.keys().hasOnly(
+          ['members', 'inviteCode', 'createdAt', 'anniversaryMillis'],
+        );
 
       // Account deletion: a member may delete the couple and its data.
-      allow delete: if request.auth != null && request.auth.uid in resource.data.get('members', []);
+      allow delete: if signedIn() && request.auth.uid in resource.data.get('members', []);
 
-      // Updating: either you're already a member, or you're joining an
-      // incomplete couple by appending yourself as the second member.
-      allow update: if request.auth != null && (
-        request.auth.uid in resource.data.get('members', [])
+      // Updates: an existing member may only touch non-membership fields;
+      // joining an incomplete couple may append exactly yourself as member 2.
+      allow update: if signedIn() && (
+        (
+          request.auth.uid in resource.data.get('members', [])
+          && request.resource.data.members == resource.data.get('members', [])
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['members', 'anniversaryMillis'])
+        )
         || (
           resource.data.get('members', []).size() == 1
+          && !(request.auth.uid in resource.data.members)
           && request.resource.data.members.size() == 2
           && request.resource.data.members[0] == resource.data.members[0]
           && request.resource.data.members[1] == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
         )
       );
 
-      // All couple data (messages, notes, answers, todos, call signaling, …)
-      // at any depth is private to the two members.
-      // Additional validation: prevent senderUid spoofing in messages
-      match /{document=**} {
-        allow read, write: if isMember(coupleId)
-            && !(
-                document.split('/').size() == 2
-                && document.split('/')[0] == 'messages'
-                && request.method in ['post', 'patch']
-                && request.resource.data.containsKey('senderUid')
-                && request.resource.data.senderUid != request.auth.uid
-            );
+      match /messages/{messageId} {
+        allow read, delete: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.get('body', '') is string;
+        allow update: if isMember(coupleId)
+          && request.resource.data.get('senderUid', '') == resource.data.get('senderUid', '')
+          && request.resource.data.get('body', '') is string;
+      }
+
+      // Match descendants only so subcollection access cannot override the
+      // membership rules on the couple document.
+      match /{collection}/{id}/{descendants=**} {
+        allow read: if isMember(coupleId);
+        allow write: if collection != 'messages' && isMember(coupleId);
       }
     }
   }

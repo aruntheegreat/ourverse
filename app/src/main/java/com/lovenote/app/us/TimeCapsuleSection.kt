@@ -36,7 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lovenote.app.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -63,8 +64,10 @@ fun TimeCapsuleSection(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val capsules by repository.timeCapsules().collectAsState(initial = emptyList())
+    val capsules by remember(repository) { repository.timeCapsules() }.collectAsStateWithLifecycle(initialValue = emptyList())
     var showCreateDialog by remember { mutableStateOf(false) }
+    var openFailed by remember { mutableStateOf(false) }
+    var openingId by remember { mutableStateOf<String?>(null) }
 
     val sealed = capsules.filter { !it.opened }
     val opened = capsules.filter { it.opened }
@@ -104,11 +107,22 @@ fun TimeCapsuleSection(
             )
         }
 
+        if (openFailed) Text(stringResource(R.string.shared_space_write_error), color = MaterialTheme.colorScheme.error)
+
         // Sealed capsules
         sealed.forEach { capsule ->
             Spacer(Modifier.height(10.dp))
             SealedCapsuleCard(capsule, repository.myUid) {
-                scope.launch { runCatching { repository.openTimeCapsule(capsule.id) } }
+                if (openingId == null) {
+                    openingId = capsule.id
+                    openFailed = false
+                    scope.launch {
+                        try { repository.openTimeCapsule(capsule.id) }
+                        catch (error: CancellationException) { throw error }
+                        catch (_: Exception) { openFailed = true }
+                        finally { openingId = null }
+                    }
+                }
             }
         }
 
@@ -131,10 +145,7 @@ fun TimeCapsuleSection(
         CreateCapsuleDialog(
             onDismiss = { showCreateDialog = false },
             onConfirm = { title, message, unlockMillis ->
-                showCreateDialog = false
-                scope.launch {
-                    runCatching { repository.sendTimeCapsule(title, message, null, unlockMillis) }
-                }
+                repository.sendTimeCapsule(title, message, null, unlockMillis)
             },
         )
     }
@@ -298,11 +309,14 @@ private fun OpenedCapsuleCard(capsule: TimeCapsule, myUid: String) {
 @Composable
 private fun CreateCapsuleDialog(
     onDismiss: () -> Unit,
-    onConfirm: (title: String, message: String, unlockAtMillis: Long) -> Unit,
+    onConfirm: suspend (title: String, message: String, unlockAtMillis: Long) -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var selectedDays by remember { mutableStateOf(1) }
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val options = listOf(
         stringResource(R.string.time_capsule_1day) to 1L,
         stringResource(R.string.time_capsule_3days) to 3L,
@@ -316,8 +330,10 @@ private fun CreateCapsuleDialog(
         title = { Text(stringResource(R.string.time_capsule_create_title)) },
         text = {
             Column {
+                if (saveFailed) Text(stringResource(R.string.shared_space_write_error), color = MaterialTheme.colorScheme.error)
                 OutlinedTextField(
                     value = title,
+                    enabled = !saving,
                     onValueChange = { title = it },
                     label = { Text(stringResource(R.string.time_capsule_label_title)) },
                     modifier = Modifier.fillMaxWidth(),
@@ -326,6 +342,7 @@ private fun CreateCapsuleDialog(
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = message,
+                    enabled = !saving,
                     onValueChange = { message = it },
                     label = { Text(stringResource(R.string.time_capsule_label_message)) },
                     modifier = Modifier.fillMaxWidth(),
@@ -345,7 +362,7 @@ private fun CreateCapsuleDialog(
                             shape = RoundedCornerShape(10.dp),
                             color = if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.clickable { selectedDays = days.toInt() },
+                            modifier = Modifier.clickable(enabled = !saving) { selectedDays = days.toInt() },
                         ) {
                             Text(
                                 text = label,
@@ -363,12 +380,27 @@ private fun CreateCapsuleDialog(
             Button(
                 onClick = {
                     val unlockMillis = System.currentTimeMillis() + selectedDays * 86_400_000L
-                    onConfirm(title, message, unlockMillis)
+                    if (!saving) {
+                        saving = true
+                        saveFailed = false
+                        scope.launch {
+                            try {
+                                onConfirm(title.trim(), message.trim(), unlockMillis)
+                                onDismiss()
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                saveFailed = true
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }
                 },
-                enabled = title.isNotBlank() && message.isNotBlank(),
+                enabled = title.isNotBlank() && message.isNotBlank() && !saving,
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text(stringResource(R.string.time_capsule_seal))
+                Text(stringResource(if (saving) R.string.saving_daily_answer else R.string.time_capsule_seal))
             }
         },
         dismissButton = {

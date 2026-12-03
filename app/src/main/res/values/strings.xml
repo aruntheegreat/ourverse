@@ -5,10 +5,10 @@
     <string name="wallpaper_description">Your partner\'s latest note as your wallpaper</string>
 
     <!-- WelcomeScreen -->
-    <string name="welcome_title_chat">Chat, Call &amp; Connect</string>
-    <string name="welcome_subtitle_chat">Unlimited messages, voice notes, and video calls — all free, always.</string>
-    <string name="welcome_title_sync">Stay in Sync</string>
-    <string name="welcome_subtitle_sync">Daily mood check-ins, relationship questions, countdowns, and shared memories.</string>
+    <string name="welcome_title_chat">A little closer, every day</string>
+    <string name="welcome_subtitle_chat">Send a little love with private messages, photos, and voice notes.</string>
+    <string name="welcome_title_sync">Make time for the two of you</string>
+    <string name="welcome_subtitle_sync">Answer one question together, check in on each other, and save the moments you want to keep.</string>
     <string name="welcome_tagline">A tiny universe for two</string>
     <string name="get_started">Get Started</string>
     <string name="next">Next</string>
@@ -157,7 +157,7 @@
     <string name="send_code_to_partner">Send this code to your partner</string>
     <string name="copied_label">Copied ✓</string>
     <string name="tap_to_copy">Tap to copy</string>
-    <string name="share_invite_message">Hey! Join me on OurVerse ❤\n\nOur invite code: %1$s\n\nDownload the app: https://play.google.com/store/apps/details?id=com.lovenote.app</string>
+    <string name="share_invite_message">Hey! Join me on OurVerse ❤\n\nOur invite code: %1$s\n\nGet OurVerse for Android or open on iPhone / Web: https://ourverse-98c44.web.app/</string>
     <string name="share_via">Share via</string>
     <string name="share_invite_link">Share invite link 💌</string>
     <string name="waiting_for_partner">Waiting for your partner\u2026</string>
@@ -176,12 +176,12 @@
     <string name="delete_account_button">Delete account</string>
     <string name="deleting_everything">Deleting everything\u2026</string>
     <string name="settings_section_notifications">Notifications</string>
-    <string name="notifications_reliable">Reliable ✓ — the system won\'t put OurVerse to sleep</string>
+    <string name="notifications_reliable">Background access is allowed.</string>
     <string name="notifications_unreliable">Your phone may delay notifications by putting OurVerse to sleep in the background.</string>
-    <string name="make_notifications_reliable">Make notifications reliable</string>
+    <string name="make_notifications_reliable">Allow background access</string>
     <string name="settings_section_app_update">App update</string>
     <string name="installed_version">Installed version: %1$s</string>
-    <string name="update_check_error">Couldn\'t check — are you online?</string>
+    <string name="update_check_error">Couldn\'t check for updates. Try again in a moment.</string>
     <string name="up_to_date">You\'re up to date ✓</string>
     <string name="checking_updates">Checking\u2026</string>
     <string name="check_for_updates">Check for updates</string>
@@ -189,6 +189,7 @@
     <string name="about_us">About us</string>
     <string name="update_available_title">Update available ❤</string>
     <string name="update_available_message">Version %1$s is ready. It will download in your browser — open the file when it finishes to install.</string>
+    <string name="update_download_error">Couldn\'t open the browser. Try again.</string>
     <string name="download_button">Download</string>
     <string name="later_button">Later</string>
     <string name="about_dialog_title">OurVerse ❤</string>
@@ -236,6 +237,7 @@
     <string name="story_camera">Camera</string>
     <string name="story_gallery">Gallery</string>
     <string name="story_caption_placeholder">Add a caption…</string>
+    <string name="story_caption_title">Add a caption</string>
     <string name="story_share">Share story</string>
 
     <!-- v0.55c: Hardened strings -->
@@ -308,12 +310,12 @@
     <string name="call_status_connected">Connected</string>
     <string name="call_tap_to_answer">Tap to answer</string>
     <string name="call_decline">Decline</string>
-    <string name="call_accept">Accept</string>
+    <string name="call_accept">Answer</string>
     <string name="call_mute">Mute</string>
     <string name="call_unmute">Unmute</string>
     <string name="call_speaker">Speaker</string>
-    <string name="call_flip">Flip</string>
-    <string name="call_share">Share</string>
+    <string name="call_flip">Flip camera</string>
+    <string name="call_share">Share screen</string>
     <string name="call_end">End</string>
 
     <!-- UsPingRow -->
@@ -358,7 +360,108 @@
     <string name="content_description_remind_partner">Remind partner</string>
 
     <!-- MainActivity -->
-    <string name="whats_new_confirm">Nice</string>
+    <string name="whats_new">What\'s new</string>
+    <string name="whats_new_confirm">Done</string>
     <string name="whats_new_title">What\'s new in %1$s</string>
 
+    <!-- Shared interaction feedback -->
+    <string name="delete_confirm_button">Delete</string>
+    <string name="delete_confirm_title">Delete this?</string>
+    <string name="delete_confirm_message">This can’t be undone.</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+    <string name="error_network">Couldn’t connect. Check your internet and try again.</string>
+    <string name="error_photo_process">Couldn’t process that photo. Try another one.</string>
+    <string name="error_send_message">Couldn’t send your message. Please try again.</string>
+    <string name="error_send_photo">Couldn’t send the photo. Please try again.</string>
+    <string name="error_send_voice">Couldn’t send the voice note. Please try again.</string>
+    <string name="error_delete">Couldn’t delete that. Please try again.</string>
+    <string name="error_save">Couldn’t save. Please try again.</string>
+    <string name="error_open_link">Couldn’t open that link.</string>
+    <string name="error_camera_permission">Camera access is needed to take a photo.</string>
+    <string name="error_mic_permission">Microphone access is needed to record a voice note.</string>
+    <string name="error_camera_unavailable">No camera app is available on this device.</string>
+    <string name="page_indicator_description">Page %1$d</string>
+
+    <!-- Story feedback -->
+    <string name="story_sharing">Sharing…</string>
+    <string name="story_share_failed">Couldn’t share your story. Please try again.</string>
+    <string name="story_photo_failed">Couldn’t process that photo. Try another one.</string>
+    <string name="story_empty_action">Share a moment</string>
+    <string name="story_gallery_hint">Pick from photos</string>
+    <string name="story_camera_hint">Capture now</string>
+
+    <!-- Delete confirmations -->
+    <string name="delete_special_date_title">Delete this date?</string>
+    <string name="delete_special_date_message">This date will be removed for both of you.</string>
+    <string name="delete_todo_title">Delete this to-do?</string>
+    <string name="delete_todo_message">This task will be removed for both of you.</string>
+    <string name="delete_memory_title">Delete this memory?</string>
+    <string name="delete_memory_message">This memory and its photo will be removed for both of you.</string>
+    <string name="delete_song_title">Remove this song?</string>
+    <string name="delete_song_message">It will be removed from your shared soundtrack.</string>
+    <string name="delete_message_for_everyone_title">Delete for everyone?</string>
+    <string name="delete_message_for_everyone_message">This message will be removed for both of you.</string>
+    <string name="delete_message_for_me_title">Delete for me?</string>
+    <string name="delete_message_for_me_message">This message will be hidden from your chat.</string>
+
+    <!-- PingScreen -->
+    <string name="ping_title">Pings</string>
+    <string name="ping_send_label">Send a quick ping</string>
+    <string name="ping_recent_label">Recent pings</string>
+    <string name="ping_empty">No pings yet — send one above!</string>
+    <string name="ping_you_sent">You sent this</string>
+    <string name="ping_partner_sent">Partner sent this</string>
+    <string name="ping_send_failed">Couldn’t send your ping. Please try again.</string>
+    <string name="ping_open_failed">Couldn’t open that ping. Please try again.</string>
+
+    <string name="pairing_connection_error">Couldn’t load your shared space. Check your connection and try again. Your pairing has been kept.</string>
+    <string name="pairing_retry">Try again</string>
+    <string name="saving_daily_answer">Saving…</string>
+    <string name="shared_space_write_error">Couldn’t save your change. Check your connection and try again.</string>
+    <string name="call_status_ringing">Ringing…</string>
+    <string name="call_status_connecting">Connecting…</string>
+    <string name="call_audio_permission">Allow microphone access to make or answer a voice call.</string>
+    <string name="call_video_permission">Allow microphone and camera access to make or answer a video call.</string>
+    <string name="call_error_connection">Couldn’t connect the call. Check your connection and try again.</string>
+    <string name="call_declined_notice">Call declined</string>
+    <string name="call_no_answer">No answer</string>
+    <string name="call_no_longer_available">This call has ended.</string>
+    <string name="call_busy_notice">There’s already a call in progress.</string>
+    <string name="call_end_title">End this call?</string>
+    <string name="call_keep_open">Keep call open</string>
+    <string name="call_camera_on">Turn camera on</string>
+    <string name="call_camera_off">Turn camera off</string>
+    <string name="call_share_stop">Stop sharing</string>
+    <string name="call_share_error">Couldn’t start screen sharing.</string>
+    <string name="notification_channel_messages">Messages</string>
+    <string name="notification_channel_notes">Notes</string>
+    <string name="notification_channel_pings">Pings</string>
+    <string name="notification_channel_stories">Photo stories</string>
+    <string name="notification_channel_capsules">Time capsules</string>
+    <string name="notification_channel_calls">Incoming calls</string>
+    <string name="notification_channel_ongoing_calls">Ongoing calls</string>
+    <string name="notification_new_message">New message</string>
+    <string name="notification_view_once">View-once photo</string>
+    <string name="notification_ping_title">Ping from your partner</string>
+    <string name="notification_capsule_title">Time capsule unlocked</string>
+    <string name="notification_story_title">New photo story</string>
+    <string name="notification_background_title">Listening for messages and calls</string>
+    <string name="notification_ongoing_voice">OurVerse voice call</string>
+    <string name="notification_ongoing_video">OurVerse video call</string>
+    <string name="notification_settings_title">System alerts</string>
+    <string name="notification_settings_enabled">Notifications are allowed</string>
+    <string name="notification_settings_disabled">Notifications are blocked</string>
+    <string name="notification_settings_manage">Manage notifications</string>
+    <string name="notification_settings_full_screen">Lock screen calls</string>
+    <string name="notification_settings_full_screen_summary">Allow incoming calls to open the call screen when your phone is locked.</string>
+    <string name="notification_settings_background">Background delivery</string>
+    <string name="chat_draft_send_failed">Couldn’t send. Your draft was kept so you can try again.</string>
+    <string name="chat_photo_failed">Couldn’t prepare or send this photo. Please try again.</string>
+    <string name="chat_history_failed">Couldn’t load older messages. Scroll again to retry.</string>
+    <string name="chat_recording_failed">Couldn’t record a voice note. Try recording for at least a second.</string>
+    <string name="chat_microphone_denied">Allow microphone access to record a voice note.</string>
+    <string name="chat_voice_sending">Sending voice note…</string>
+    <string name="chat_voice_draft">Voice note kept. Try sending again.</string>
+    <string name="song_playback_failed">Couldn’t play this song. Check the audio link and your connection.</string>
+    <string name="chat_camera_failed">Couldn’t open the camera. Try choosing a photo from your gallery.</string>
 </resources>

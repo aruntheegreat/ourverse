@@ -1,10 +1,14 @@
 package com.lovenote.app.stories
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -36,19 +40,22 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +78,7 @@ import coil.compose.AsyncImage
 import com.lovenote.app.R
 import com.lovenote.app.chat.PhotoEncoder
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,12 +94,24 @@ fun StoryScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val stories by repository.activeStories().collectAsState(initial = emptyList())
+    val stories by remember(repository) { repository.activeStories() }.collectAsStateWithLifecycle(initialValue = emptyList())
     var viewingIndex by remember { mutableIntStateOf(-1) }
     var showCreate by remember { mutableStateOf(false) }
     var showCaptionInput by remember { mutableStateOf(false) }
     var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var captionDraft by remember { mutableStateOf("") }
+    var cameraTarget by remember { mutableStateOf<Uri?>(null) }
+    var isSharing by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val genericError = stringResource(R.string.error_generic)
+    val photoError = stringResource(R.string.story_photo_failed)
+    val shareError = stringResource(R.string.story_share_failed)
+    val cameraPermissionError = stringResource(R.string.error_camera_permission)
+    val cameraUnavailable = stringResource(R.string.error_camera_unavailable)
+
+    fun showError(message: String) {
+        scope.launch { snackbarHostState.showSnackbar(message) }
+    }
 
     val photoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -102,7 +122,40 @@ fun StoryScreen(
         }
     }
 
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved ->
+        val uri = cameraTarget
+        if (saved && uri != null) {
+            scope.launch {
+                val photo = runCatching { PhotoEncoder.encode(context, uri) }.getOrNull()
+                if (photo == null) {
+                    showError(photoError)
+                } else {
+                    pendingPhotoUri = uri
+                    showCaptionInput = true
+                }
+            }
+        }
+    }
+
+    fun launchCameraNow() {
+        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+        val file = File(dir, "story_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "com.lovenote.app.fileprovider", file)
+        cameraTarget = uri
+        runCatching { cameraLauncher.launch(uri) }
+            .onFailure { showError(cameraUnavailable) }
+    }
+
+    val cameraPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCameraNow() else showError(cameraPermissionError)
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.story_title)) },
@@ -148,14 +201,14 @@ fun StoryScreen(
                     }
                     Spacer(Modifier.height(24.dp))
                     Text(
-                        text = "No stories yet",
+                        text = stringResource(R.string.story_empty_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Share a photo moment with your partner.\nIt disappears after 24 hours.",
+                        text = stringResource(R.string.story_empty_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         textAlign = TextAlign.Center,
@@ -167,7 +220,7 @@ fun StoryScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Share a moment")
+                        Text(stringResource(R.string.story_empty_action))
                     }
                 }
             } else {
@@ -196,7 +249,10 @@ fun StoryScreen(
                             story = story,
                             myUid = repository.myUid,
                             onReact = { emoji ->
-                                scope.launch { runCatching { repository.reactToStory(stories[index].id, emoji) } }
+                                scope.launch {
+                                    runCatching { repository.reactToStory(stories[index].id, emoji) }
+                                        .onFailure { snackbarHostState.showSnackbar(genericError) }
+                                }
                             },
                             onTap = { viewingIndex = index },
                         )
@@ -228,17 +284,17 @@ fun StoryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "New story",
+                                text = stringResource(R.string.story_create_title),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                             )
                             IconButton(onClick = { showCreate = false }) {
-                                Icon(Icons.Default.Close, "Close")
+                                Icon(Icons.Default.Close, stringResource(R.string.close_button))
                             }
                         }
                         Spacer(Modifier.height(32.dp))
                         Text(
-                            text = "Capture or pick a photo.\nIt vanishes after 24 hours.",
+                            text = stringResource(R.string.story_create_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                             textAlign = TextAlign.Center,
@@ -260,10 +316,10 @@ fun StoryScreen(
                                 ),
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Gallery", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                    Text(stringResource(R.string.story_gallery), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "Pick from photos",
+                                        stringResource(R.string.story_gallery_hint),
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
                                     )
@@ -272,6 +328,15 @@ fun StoryScreen(
                             Button(
                                 onClick = {
                                     showCreate = false
+                                    if (ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.CAMERA,
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        launchCameraNow()
+                                    } else {
+                                        cameraPermission.launch(Manifest.permission.CAMERA)
+                                    }
                                 },
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
@@ -283,10 +348,10 @@ fun StoryScreen(
                                 ),
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Camera", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                    Text(stringResource(R.string.story_camera), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "Capture now",
+                                        stringResource(R.string.story_camera_hint),
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.6f),
                                     )
@@ -319,7 +384,7 @@ fun StoryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Add a caption",
+                                text = stringResource(R.string.story_caption_title),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -327,7 +392,7 @@ fun StoryScreen(
                                 showCaptionInput = false
                                 pendingPhotoUri = null
                             }) {
-                                Icon(Icons.Default.Close, "Cancel")
+                                Icon(Icons.Default.Close, stringResource(R.string.cancel))
                             }
                         }
                         Spacer(Modifier.height(20.dp))
@@ -346,7 +411,7 @@ fun StoryScreen(
                         OutlinedTextField(
                             value = captionDraft,
                             onValueChange = { captionDraft = it },
-                            label = { Text("Write a caption...") },
+                            label = { Text(stringResource(R.string.story_caption_placeholder)) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
@@ -355,20 +420,48 @@ fun StoryScreen(
                         Button(
                             onClick = {
                                 val uri = pendingPhotoUri ?: return@Button
+                                isSharing = true
                                 scope.launch {
-                                    runCatching {
-                                        val photo = PhotoEncoder.encode(context, uri) ?: return@launch
-                                        repository.addStory(photo, captionDraft, System.currentTimeMillis() + STORY_EXPIRY_MILLIS)
+                                    try {
+                                        val photo = runCatching { PhotoEncoder.encode(context, uri) }
+                                            .getOrNull()
+                                        if (photo == null) {
+                                            snackbarHostState.showSnackbar(photoError)
+                                            return@launch
+                                        }
+                                        runCatching {
+                                            repository.addStory(
+                                                photo,
+                                                captionDraft.trim(),
+                                                System.currentTimeMillis() + STORY_EXPIRY_MILLIS,
+                                            )
+                                        }.onSuccess {
+                                            showCaptionInput = false
+                                            pendingPhotoUri = null
+                                            captionDraft = ""
+                                        }.onFailure {
+                                            snackbarHostState.showSnackbar(shareError)
+                                        }
+                                    } finally {
+                                        isSharing = false
                                     }
                                 }
-                                showCaptionInput = false
-                                pendingPhotoUri = null
-                                captionDraft = ""
                             },
+                            enabled = !isSharing,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                         ) {
-                            Text("Share story")
+                            if (isSharing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.story_sharing))
+                            } else {
+                                Text(stringResource(R.string.story_share))
+                            }
                         }
                     }
                 }
@@ -380,7 +473,10 @@ fun StoryScreen(
                     myUid = repository.myUid,
                     onDismiss = { viewingIndex = -1 },
                     onReact = { emoji ->
-                        scope.launch { runCatching { repository.reactToStory(stories[viewingIndex].id, emoji) } }
+                        scope.launch {
+                            runCatching { repository.reactToStory(stories[viewingIndex].id, emoji) }
+                                .onFailure { snackbarHostState.showSnackbar(genericError) }
+                        }
                     },
                 )
             }

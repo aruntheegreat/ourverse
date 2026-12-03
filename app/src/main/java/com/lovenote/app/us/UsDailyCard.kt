@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,8 +28,9 @@ internal fun DailyQuestionCard(
     myAnswer: String?,
     partnerAnswer: String?,
     onSubmit: (String) -> Unit,
+    submitting: Boolean = false,
 ) {
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberSaveable(question) { mutableStateOf("") }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -57,14 +59,15 @@ internal fun DailyQuestionCard(
                         placeholder = { Text(stringResource(R.string.your_answer_placeholder)) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
+                        enabled = !submitting,
                     )
                     Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = { onSubmit(draft) },
-                        enabled = draft.isNotBlank(),
+                        enabled = draft.isNotBlank() && !submitting,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(stringResource(R.string.answer_button))
+                        Text(stringResource(if (submitting) R.string.saving_daily_answer else R.string.answer_button))
                     }
                     Text(
                         text = stringResource(R.string.partner_answer_unlocks),

@@ -34,7 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +64,7 @@ fun PingScreen(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val pings by repository.pings().collectAsState(initial = emptyList())
+    val pings by remember(repository) { repository.pings() }.collectAsStateWithLifecycle(initialValue = emptyList())
     var animPhase by remember { mutableStateOf(0) }
     val pingTypes = PingType.entries
 

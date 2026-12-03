@@ -7,7 +7,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.lovenote.app.notify.AppVisibility
 import com.lovenote.app.notify.Notifier
-import com.lovenote.app.notify.NotifyState
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -42,7 +41,7 @@ class TimeCapsuleUnlockWorker(
                 if (unlockAt <= now) {
                     val title = doc.getString("title") ?: "A capsule"
                     if (!AppVisibility.appVisible) {
-                        Notifier.notifyTimeCapsuleReady(context, title)
+                        Notifier.notifyTimeCapsuleReady(context, coupleId, title)
                     }
                 }
             }

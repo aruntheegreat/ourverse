@@ -232,7 +232,18 @@ let me = null, coupleId = null, partnerUid = null, heartbeatTimer = null;
 let unsubMsgs = null, unsubCouple = null, unsubUser = null, unsubPartner = null;
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-const genCode = () => Array.from({length: 6}, () => ALPHABET[Math.floor(Math.random()*ALPHABET.length)]).join("");
+const genCode = () => {
+  let code = "";
+  const bytes = new Uint8Array(12);
+  const ceiling = Math.floor(256 / ALPHABET.length) * ALPHABET.length;
+  while (code.length < 6) {
+    crypto.getRandomValues(bytes);
+    for (const byte of bytes) {
+      if (byte < ceiling && code.length < 6) code += ALPHABET[byte % ALPHABET.length];
+    }
+  }
+  return code;
+};
 
 $("btn-signin").onclick = async () => {
   try { await signInWithPopup(auth, new GoogleAuthProvider()); }
@@ -268,7 +279,14 @@ async function heartbeat() {
   if (me) await setDoc(doc(db, "users", me.uid), { lastActiveAt: serverTimestamp() }, { merge: true }).catch(()=>{});
 }
 
-function cleanup() { for (const u of [unsubMsgs, unsubCouple, unsubUser, unsubPartner]) u && u(); }
+function cleanup() {
+  for (const u of [unsubMsgs, unsubCouple, unsubUser, unsubPartner, unsubDaily, unsubMood, unsubMem]) u && u();
+  unsubMsgs = unsubCouple = unsubUser = unsubPartner = unsubDaily = unsubMood = unsubMem = null;
+  clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+  coupleId = partnerUid = null;
+  $("messages").replaceChildren();
+}
 
 function watchCouple() {
   unsubCouple && unsubCouple();
@@ -284,17 +302,18 @@ function watchCouple() {
       show("screen-pair");
     }
   }, (err) => {
-    // Couple gone or unreadable (partner deleted the account):
-    // clear the stale link so pairing can start fresh.
-    coupleId = null;
-    setDoc(doc(db, "users", me.uid), { coupleId: null }, { merge: true }).catch(() => {});
-    $("pair-create").style.display = "block";
+    // An unavailable listener does not prove the pairing was deleted.
+    // Preserve the account link and let a reload retry the connection.
+    $("pair-error").textContent = "Couldn’t load your shared space. Check your connection and reload to try again. Your pairing has been kept.";
+    $("pair-create").style.display = "none";
     $("pair-wait").style.display = "none";
     show("screen-pair");
   });
 }
 
 $("btn-create").onclick = async () => {
+  $("btn-create").disabled = $("btn-join").disabled = true;
+  $("pair-error").textContent = "";
   try {
     const code = genCode();
     const ref = await addDoc(collection(db, "couples"), {
@@ -303,12 +322,15 @@ $("btn-create").onclick = async () => {
     await setDoc(doc(db, "invites", code), { coupleId: ref.id, createdBy: me.uid });
     await setDoc(doc(db, "users", me.uid), { coupleId: ref.id }, { merge: true });
   } catch (e) { $("pair-error").textContent = e.message; }
+  finally { $("btn-create").disabled = $("btn-join").disabled = false; }
 };
 
 $("btn-join").onclick = async () => {
+  $("btn-create").disabled = $("btn-join").disabled = true;
+  $("pair-error").textContent = "";
   try {
     const code = $("join-code").value.trim().toUpperCase();
-    if (code.length !== 6) throw new Error("Code should be 6 characters.");
+    if (code.length !== 6 || ![...code].every(c => ALPHABET.includes(c))) throw new Error("Enter the six letters or numbers from your partner’s code.");
     const invite = await getDoc(doc(db, "invites", code));
     const targetId = invite.get("coupleId");
     if (!targetId) throw new Error("No couple found with that code.");
@@ -317,7 +339,7 @@ $("btn-join").onclick = async () => {
       const fresh = await tx.get(targetRef);
       const members = fresh.get("members") || [];
       if (members.includes(me.uid)) throw new Error("That's your own code.");
-      if (members.length >= 2) throw new Error("That code has already been used.");
+      if (members.length !== 1) throw new Error("That code is no longer available.");
       tx.update(targetRef, { members: [...members, me.uid] });
       // Atomic with membership so the partner's profile watcher never sees
       // a joined member whose user doc lacks coupleId (permission race).
@@ -325,6 +347,7 @@ $("btn-join").onclick = async () => {
     });
     await deleteDoc(doc(db, "invites", code)).catch(() => {});
   } catch (e) { $("pair-error").textContent = e.message; }
+  finally { $("btn-create").disabled = $("btn-join").disabled = false; }
 };
 
 function watchPartner() {

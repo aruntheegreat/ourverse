@@ -262,12 +262,16 @@ private fun fetchTrackMetadata(uri: String): Triple<String, String, String?>? {
         val conn = URL(oembedUrl).openConnection() as HttpURLConnection
         conn.connectTimeout = 5000
         conn.readTimeout = 5000
-        val json = conn.inputStream.bufferedReader().use { it.readText() }
-        val obj = JSONObject(json)
-        val title = obj.optString("title", null) ?: return null
-        val artist = obj.optString("author_name", "Unknown")
-        val albumArt = obj.optString("thumbnail_url", null)
-        Triple(title, artist, albumArt)
+        try {
+            val json = conn.inputStream.bufferedReader().use { it.readText() }
+            val obj = JSONObject(json)
+            val title = obj.optString("title").takeIf { it.isNotBlank() } ?: return null
+            val artist = obj.optString("author_name", "Unknown").ifBlank { "Unknown" }
+            val albumArt = obj.optString("thumbnail_url").takeIf { it.isNotBlank() }
+            Triple(title, artist, albumArt)
+        } finally {
+            conn.disconnect()
+        }
     } catch (_: Exception) { null }
 }
 

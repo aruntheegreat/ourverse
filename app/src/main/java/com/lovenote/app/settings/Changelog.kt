@@ -3,6 +3,15 @@ package com.lovenote.app.settings
 /** Release notes shown in the "What's new" dialog after each update. */
 object Changelog {
     private val NOTES = mapOf(
+        57L to listOf(
+            "OurVerse checks for updates when you open or return to the app, even before you sign in.",
+            "Settings shows available downloads and lets you reopen the release notes.",
+            "After installing an update, you’ll see what changed on your next launch.",
+        ),
+        56L to listOf(
+            "Photo stories and shared audio are easier to use.",
+            "Improved stability for calls and shared activities.",
+        ),
         55L to listOf(
             "▶️ In-app audio player — tap a song to play it right inside OurVerse",
             "🔗 Add a direct audio link (mp3/m4a) when sharing songs",

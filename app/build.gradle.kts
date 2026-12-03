@@ -19,8 +19,19 @@ android {
         applicationId = "com.lovenote.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 56
-        versionName = "0.56"
+        versionCode = 57
+        versionName = "0.57"
+        resValue("string", "call_turn_endpoint", providers.environmentVariable("OURVERSE_TURN_ENDPOINT").orNull.orEmpty())
+    }
+
+    val releaseKeystore = providers.environmentVariable("OURVERSE_SIGNING_KEYSTORE").orNull
+    if (releaseKeystore != null) {
+        signingConfigs.create("ourverseRelease") {
+            storeFile = file(releaseKeystore)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -32,8 +43,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Same key as debug so updates install over existing installs.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (releaseKeystore != null) "ourverseRelease" else "debug",
+            )
         }
     }
 

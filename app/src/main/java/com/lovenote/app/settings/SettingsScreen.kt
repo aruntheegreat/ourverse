@@ -1,7 +1,9 @@
 package com.lovenote.app.settings
 
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -25,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,6 +36,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -45,7 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -72,7 +77,8 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
+    updates: AppUpdateViewModel,
     onBack: () -> Unit,
     onLoggedOut: () -> Unit,
     chatRepository: ChatRepository? = null,
@@ -84,9 +90,6 @@ fun SettingsScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
-    var checkingUpdate by remember { mutableStateOf(false) }
-    var updateStatus by remember { mutableStateOf<String?>(null) }
-    var availableUpdate by remember { mutableStateOf<UpdateChecker.UpdateInfo?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -168,8 +171,8 @@ fun SettingsScreen(
 
             if (chatRepository != null) {
                 SettingsCard(title = stringResource(R.string.settings_section_relationship)) {
-                    val anniversary by chatRepository.anniversaryMillis()
-                        .collectAsState(initial = null)
+                    val anniversary by remember(chatRepository) { chatRepository.anniversaryMillis() }
+                        .collectAsStateWithLifecycle(initialValue = null)
                     val anniversaryText = anniversary?.let {
                         SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()).format(Date(it))
                     } ?: stringResource(R.string.anniversary_not_set)
@@ -227,82 +230,10 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsCard(title = stringResource(R.string.settings_section_notifications)) {
-                val powerManager = context.getSystemService(PowerManager::class.java)
-                var unrestricted by remember {
-                    mutableStateOf(
-                        powerManager.isIgnoringBatteryOptimizations(context.packageName),
-                    )
-                }
-                // The system dialog is a separate activity — re-check when we
-                // come back so the label reflects the user's actual choice.
-                LifecycleResumeEffect(Unit) {
-                    unrestricted =
-                        powerManager.isIgnoringBatteryOptimizations(context.packageName)
-                    onPauseOrDispose { }
-                }
-                Text(
-                    text = if (unrestricted) {
-                        stringResource(R.string.notifications_reliable)
-                    } else {
-                        stringResource(R.string.notifications_unreliable)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                if (!unrestricted) {
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                        Uri.parse("package:${context.packageName}"),
-                                    ),
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.make_notifications_reliable))
-                    }
-                }
-            }
+            NotificationSettingsCard()
 
             SettingsCard(title = stringResource(R.string.settings_section_app_update)) {
-                Text(
-                    text = stringResource(R.string.installed_version, UpdateChecker.installedVersionName(context)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            checkingUpdate = true
-                            updateStatus = null
-                            val latest = UpdateChecker.fetchLatest()
-                            checkingUpdate = false
-                            when {
-                                latest == null ->
-                                    updateStatus = context.getString(R.string.update_check_error)
-                                latest.versionCode > UpdateChecker.installedVersionCode(context) ->
-                                    availableUpdate = latest
-                                else ->
-                                    updateStatus = context.getString(R.string.up_to_date)
-                            }
-                        }
-                    },
-                    enabled = !checkingUpdate,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (checkingUpdate) stringResource(R.string.checking_updates) else stringResource(R.string.check_for_updates))
-                }
-                updateStatus?.let {
-                    Spacer(Modifier.height(8.dp))
-                    Text(it, style = MaterialTheme.typography.bodyMedium)
-                }
+                AppUpdateSettings(updates)
             }
 
             SettingsCard(title = stringResource(R.string.settings_section_about)) {
@@ -318,31 +249,6 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(8.dp))
         }
-    }
-
-    availableUpdate?.let { update ->
-        AlertDialog(
-            onDismissRequest = { availableUpdate = null },
-            title = { Text(stringResource(R.string.update_available_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.update_available_message, update.versionName),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    availableUpdate = null
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(update.url)),
-                        )
-                    }
-                }) { Text(stringResource(R.string.download_button)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { availableUpdate = null }) { Text(stringResource(R.string.later_button)) }
-            },
-        )
     }
 
     if (showDatePicker && chatRepository != null) {
@@ -375,7 +281,7 @@ fun SettingsScreen(
             text = {
                 Column {
                     Text(
-                        stringResource(R.string.about_dialog_body, UpdateChecker.installedVersionName(context)),
+                        stringResource(R.string.about_dialog_body, updates.installedName),
                     )
                     TextButton(onClick = {
                         runCatching {
@@ -450,6 +356,94 @@ fun SettingsScreen(
                 TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
+    }
+}
+
+@Composable
+private fun NotificationSettingsCard() {
+    val context = LocalContext.current
+    val power = context.getSystemService(PowerManager::class.java)
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val notifications = NotificationManagerCompat.from(context)
+    var allowed by remember { mutableStateOf(notifications.areNotificationsEnabled()) }
+    var unrestricted by remember { mutableStateOf(power.isIgnoringBatteryOptimizations(context.packageName)) }
+    var fullScreenAllowed by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent())
+    }
+    LifecycleResumeEffect(Unit) {
+        allowed = notifications.areNotificationsEnabled()
+        unrestricted = power.isIgnoringBatteryOptimizations(context.packageName)
+        fullScreenAllowed = Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()
+        onPauseOrDispose { }
+    }
+
+    SettingsCard(title = stringResource(R.string.settings_section_notifications)) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp))
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Column {
+                Text(stringResource(R.string.notification_settings_title), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    stringResource(if (allowed) R.string.notification_settings_enabled else R.string.notification_settings_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                })
+            },
+        ) { Text(stringResource(R.string.notification_settings_manage)) }
+        if (allowed && Build.VERSION.SDK_INT >= 34 && !fullScreenAllowed) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.notification_settings_full_screen_summary),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:${context.packageName}"),
+                        ))
+                    }
+                },
+            ) { Text(stringResource(R.string.notification_settings_full_screen)) }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 14.dp))
+        Text(stringResource(R.string.notification_settings_background), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(if (unrestricted) R.string.notifications_reliable else R.string.notifications_unreliable),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!unrestricted) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:${context.packageName}"),
+                        ))
+                    }
+                },
+            ) { Text(stringResource(R.string.make_notifications_reliable)) }
+        }
     }
 }
 

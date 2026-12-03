@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -20,6 +21,7 @@ data class CoupleStatus(
     val coupleId: String?,
     val partnerJoined: Boolean,
     val inviteCode: String?,
+    val connectionError: Boolean = false,
 )
 
 class PairingRepository(
@@ -109,16 +111,16 @@ class PairingRepository(
                             partnerJoined = members.size >= 2,
                             inviteCode = couple.getString("inviteCode"),
                         )
-                    }.catch {
-                        // The couple is gone or unreadable (the partner deleted
-                        // their account). Clear the stale link so pairing can
-                        // start fresh instead of crashing on every launch.
-                        runCatching {
-                            db.collection("users").document(uid)
-                                .update("coupleId", FieldValue.delete()).await()
-                        }
-                        emit(CoupleStatus(null, partnerJoined = false, inviteCode = null))
+                    }.catch { error ->
+                        if (error is CancellationException) throw error
+                        // A failed listener is not proof that the couple was
+                        // deleted. Keep the link intact and allow an explicit retry.
+                        emit(CoupleStatus(coupleId, false, null, connectionError = true))
                     }
                 }
+            }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(CoupleStatus(null, false, null, connectionError = true))
             }
 }

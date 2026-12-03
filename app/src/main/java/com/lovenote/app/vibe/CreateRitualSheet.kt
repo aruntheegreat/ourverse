@@ -32,6 +32,9 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,8 +51,11 @@ import androidx.compose.ui.res.stringResource
 @Composable
 fun CreateRitualSheet(
     onDismiss: () -> Unit,
-    onCreate: (name: String, description: String, frequency: String, actionType: String, reminderTime: String, reminderDays: List<Int>, customPrompt: String?) -> Unit,
+    onCreate: suspend (name: String, description: String, frequency: String, actionType: String, reminderTime: String, reminderDays: List<Int>, customPrompt: String?) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var step by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
@@ -77,7 +83,7 @@ fun CreateRitualSheet(
         ) {
             if (step > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { step-- }) {
+                    IconButton(onClick = { step-- }, enabled = !saving) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.ritual_back_description))
                     }
                     Spacer(Modifier.width(8.dp))
@@ -265,15 +271,31 @@ fun CreateRitualSheet(
                         val daysText = reminderDays.sorted().map { day -> dayLabels.firstOrNull { it.second == day }?.first ?: day.toString() }.joinToString(", ")
                         ReviewRow(stringResource(R.string.ritual_review_days), daysText)
                     }
+                    if (saveFailed) Text(stringResource(R.string.shared_space_write_error), color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(20.dp))
                     Button(
                         onClick = {
-                            onDismiss()
-                            onCreate(name, description, frequency, actionType, reminderTime, reminderDays.toList(), customPrompt.ifBlank { null })
+                            if (!saving) {
+                                saving = true
+                                saveFailed = false
+                                scope.launch {
+                                    try {
+                                        onCreate(name, description, frequency, actionType, reminderTime, reminderDays.toList(), customPrompt.ifBlank { null })
+                                        onDismiss()
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (_: Exception) {
+                                        saveFailed = true
+                                    } finally {
+                                        saving = false
+                                    }
+                                }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                    ) { Text(stringResource(R.string.ritual_create_button)) }
+                        enabled = !saving,
+                    ) { Text(stringResource(if (saving) R.string.saving_daily_answer else R.string.ritual_create_button)) }
                 }
             }
         }

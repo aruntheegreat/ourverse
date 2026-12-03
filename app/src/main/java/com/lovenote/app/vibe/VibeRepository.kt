@@ -161,26 +161,46 @@ class VibeRepository(
     }
 
     suspend fun deleteRitual(id: String) {
-        coupleRef.collection("rituals").document(id).delete().await()
+        val ritual = coupleRef.collection("rituals").document(id)
+        while (true) {
+            val logs = ritual.collection("logs").limit(200).get().await()
+            if (logs.isEmpty) break
+            val batch = db.batch()
+            logs.documents.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+        }
+        ritual.delete().await()
     }
 
     suspend fun completeRitual(ritualId: String, note: String?) {
-        val now = FieldValue.serverTimestamp()
-        coupleRef.collection("rituals").document(ritualId)
-            .update(
+        val ritual = coupleRef.collection("rituals").document(ritualId)
+        val log = ritual.collection("logs").document()
+        val nowMillis = System.currentTimeMillis()
+        db.runTransaction { transaction ->
+            val current = transaction.get(ritual)
+            check(current.exists()) { "This ritual is no longer available." }
+            val progress = nextRitualProgress(
+                current.getTimestamp("lastCompletedAt")?.toDate()?.time,
+                (current.getLong("streak") ?: 0L).toInt(),
+                (current.getLong("longestStreak") ?: 0L).toInt(),
+                nowMillis,
+            ) ?: return@runTransaction
+            val now = FieldValue.serverTimestamp()
+            transaction.update(ritual,
                 mapOf(
-                    "streak" to FieldValue.increment(1),
+                    "streak" to progress.streak,
+                    "longestStreak" to progress.longestStreak,
                     "lastCompletedAt" to now,
                 ),
-            ).await()
-        coupleRef.collection("rituals").document(ritualId)
-            .collection("logs").add(
+            )
+            transaction.set(log,
                 mapOf(
                     "completedBy" to myUid,
                     "completedAt" to now,
                     "note" to note?.trim(),
                 ),
-            ).await()
+            )
+        }.await()
     }
 
     fun rituals(): Flow<List<Ritual>> =

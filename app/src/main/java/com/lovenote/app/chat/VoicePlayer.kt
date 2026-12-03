@@ -28,20 +28,32 @@ object VoicePlayer {
         stop()
         return runCatching {
             val temp = File.createTempFile("play", ".m4a", context.cacheDir)
+            tempFile = temp
             temp.writeBytes(Base64.decode(base64Audio, Base64.NO_WRAP))
             val p = MediaPlayer()
+            player = p
             p.setDataSource(temp.absolutePath)
             p.setOnCompletionListener {
-                stop()
-                onFinished()
+                if (player === p) {
+                    stop()
+                    onFinished()
+                }
             }
-            p.prepare()
-            p.start()
-            player = p
+            p.setOnErrorListener { _, _, _ ->
+                if (player === p) {
+                    stop()
+                    onFinished()
+                }
+                true
+            }
+            p.setOnPreparedListener { if (player === it) it.start() }
+            p.prepareAsync()
             playingId = messageId
-            tempFile = temp
             true
-        }.getOrDefault(false)
+        }.getOrElse {
+            stop()
+            false
+        }
     }
 
     fun stop() {

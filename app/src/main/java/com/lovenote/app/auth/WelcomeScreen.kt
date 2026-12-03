@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +38,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.MaterialTheme
 import com.lovenote.app.R
 import kotlinx.coroutines.launch
 
@@ -70,7 +74,8 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0A0A)),
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding(),
     ) {
         Column(
             modifier = Modifier
@@ -78,24 +83,24 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(80.dp))
+            Spacer(Modifier.height(24.dp))
 
             Text(
                 text = stringResource(R.string.app_name),
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
                 letterSpacing = 1.sp,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.welcome_tagline),
                 fontSize = 13.sp,
-                color = Color(0xFF666666),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 letterSpacing = 2.sp,
             )
 
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(16.dp))
 
             HorizontalPager(
                 state = pagerState,
@@ -110,7 +115,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
                     label = "pagerScale",
                 )
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -124,14 +129,14 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
                         text = stringResource(data.titleRes),
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        color = data.accent,
+                        color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = stringResource(data.subtitleRes),
                         fontSize = 15.sp,
-                        color = Color(0xFFAAAAAA),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         lineHeight = 22.sp,
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -151,8 +156,8 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
                             .size(if (isSelected) 10.dp else 8.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isSelected) Color(0xFFE53935)
-                                else Color(0xFF333333),
+                                if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant,
                             )
                             .clickable {
                                 scope.launch { pagerState.animateScrollToPage(index) }
@@ -177,8 +182,8 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
                     .fillMaxWidth()
                     .height(56.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFE53935),
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
                 shape = RoundedCornerShape(16.dp),
             ) {
@@ -195,7 +200,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
                 Text(
                     text = stringResource(R.string.skip),
                     fontSize = 14.sp,
-                    color = Color(0xFF666666),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .clickable { onGetStarted() }
                         .padding(8.dp),

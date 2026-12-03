@@ -12,6 +12,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.CollectionReference
 import kotlinx.coroutines.tasks.await
 
 class AuthRepository(
@@ -52,6 +53,10 @@ class AuthRepository(
         val user = auth.currentUser ?: return
         val uid = user.uid
 
+        // Resolve recent-login requirements before any shared data is erased.
+        // Cancelling the account picker must leave the couple untouched.
+        reauthenticate(activityContext, user)
+
         val coupleId = db.collection("users").document(uid)
             .get().await().getString("coupleId")
         if (coupleId != null) {
@@ -60,16 +65,17 @@ class AuthRepository(
             coupleRef.get().await().getString("inviteCode")?.let { code ->
                 runCatching { db.collection("invites").document(code).delete().await() }
             }
+            // Nested collections survive deleting their parent document.
+            // Call signaling uses a fixed parent, even if it is already gone.
+            for (name in listOf("callerCandidates", "calleeCandidates")) {
+                deleteCollection(coupleRef.collection("call").document("current").collection(name))
+            }
+            deleteCollection(coupleRef.collection("rituals"), childCollections = listOf("logs"))
             for (sub in listOf(
                 "messages", "notes", "daily", "events", "todos", "memories", "state", "call",
+                "stories", "soundtrack", "voiceLetters", "pings", "timeCapsules",
             )) {
-                while (true) {
-                    val page = coupleRef.collection(sub).limit(200).get().await()
-                    if (page.isEmpty) break
-                    val batch = db.batch()
-                    page.documents.forEach { batch.delete(it.reference) }
-                    batch.commit().await()
-                }
+                deleteCollection(coupleRef.collection(sub))
             }
             coupleRef.delete().await()
         }
@@ -91,6 +97,22 @@ class AuthRepository(
         runCatching {
             CredentialManager.create(activityContext)
                 .clearCredentialState(ClearCredentialStateRequest())
+        }
+    }
+
+    private suspend fun deleteCollection(
+        collection: CollectionReference,
+        childCollections: List<String> = emptyList(),
+    ) {
+        while (true) {
+            val page = collection.limit(200).get().await()
+            if (page.isEmpty) return
+            for (document in page.documents) {
+                for (child in childCollections) deleteCollection(document.reference.collection(child))
+            }
+            val batch = db.batch()
+            page.documents.forEach { batch.delete(it.reference) }
+            batch.commit().await()
         }
     }
 

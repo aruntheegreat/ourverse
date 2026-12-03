@@ -29,33 +29,47 @@ object PhotoEncoder {
             } ?: ExifInterface.ORIENTATION_NORMAL
         } catch (_: Exception) { null } ?: return@withContext null
 
-        val source = try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+        // Read dimensions first so a large camera image is never decoded at
+        // its full resolution just to shrink it immediately afterwards.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_DIMENSION) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val source = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: return@withContext null
+        var scaled: Bitmap? = null
+        var oriented: Bitmap? = null
+        try {
+            val scale = MAX_DIMENSION.toFloat() / maxOf(source.width, source.height)
+            val resized = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    source,
+                    (source.width * scale).toInt().coerceAtLeast(1),
+                    (source.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+            } else source
+            scaled = resized
+            val bitmap = applyOrientation(resized, orientation)
+            oriented = bitmap
+            var quality = 70
+            var bytes = compress(bitmap, quality)
+            while (bytes.size > MAX_BYTES && quality > 30) {
+                quality -= 10
+                bytes = compress(bitmap, quality)
             }
-        } catch (_: Exception) { null } ?: return@withContext null
-
-        val scale = MAX_DIMENSION.toFloat() / maxOf(source.width, source.height)
-        val scaled = if (scale < 1f) {
-            Bitmap.createScaledBitmap(
-                source,
-                (source.width * scale).toInt().coerceAtLeast(1),
-                (source.height * scale).toInt().coerceAtLeast(1),
-                true,
-            )
-        } else {
-            source
+            if (bytes.size > MAX_BYTES) return@withContext null
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } finally {
+            listOfNotNull(source, scaled, oriented).distinct().forEach { it.recycle() }
         }
-        val bitmap = applyOrientation(scaled, orientation)
-
-        var quality = 70
-        var bytes = compress(bitmap, quality)
-        while (bytes.size > MAX_BYTES && quality > 30) {
-            quality -= 10
-            bytes = compress(bitmap, quality)
-        }
-        if (bytes.size > MAX_BYTES) return@withContext null
-        Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
     private fun applyOrientation(bitmap: Bitmap, orientation: Int): Bitmap {

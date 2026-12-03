@@ -1,19 +1,14 @@
 package com.lovenote.app.us
 
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 /**
  * The daily-question deck. The question for a given day is derived from the
  * UTC date, so both partners always see the same one.
  */
 object Questions {
-    private val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
-
     val ALL = listOf(
         "What's a small thing I do that makes you feel loved?",
         "What was your first impression of me, honestly?",
@@ -67,12 +62,11 @@ object Questions {
 
     /** UTC calendar date, e.g. "2026-07-03". */
     fun dateKey(millis: Long = System.currentTimeMillis()): String =
-        formatter.format(Date(millis))
+        Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC).toLocalDate().toString()
 
     fun indexForDate(dateKey: String): Int {
-        val parsed = formatter.parse(dateKey) ?: return 0
-        val epochDay = parsed.time / 86_400_000L
-        return (epochDay % ALL.size).toInt()
+        val epochDay = runCatching { LocalDate.parse(dateKey).toEpochDay() }.getOrNull() ?: return 0
+        return Math.floorMod(epochDay, ALL.size.toLong()).toInt()
     }
 
     fun forDate(dateKey: String): String = ALL[indexForDate(dateKey)]

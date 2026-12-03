@@ -327,10 +327,8 @@ class UsRepository(
         }
         if (memories.isEmpty()) return null
         // Use today's date as seed so the same memory shows all day
-        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-            .format(java.util.Date())
-        val seed = today.hashCode().toLong()
-        return memories[(seed % memories.size).toInt().coerceAtLeast(0)]
+        val seed = Questions.dateKey().hashCode()
+        return memories[Math.floorMod(seed, memories.size)]
     }
 
     // --- Special dates ---

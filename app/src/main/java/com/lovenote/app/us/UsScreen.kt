@@ -30,11 +30,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +58,10 @@ import com.lovenote.app.chat.VoicePlayer
 import com.lovenote.app.chat.VoiceRecorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,27 +73,66 @@ fun UsScreen(
 ) {
     val repository = vm.repository
     val scope = rememberCoroutineScope()
-    val today = Questions.dateKey()
-    val moods by repository.moods().collectAsState(initial = emptyMap())
-    val answers by repository.answers(today).collectAsState(initial = emptyMap())
-    val events by repository.events().collectAsState(initial = emptyList())
-    val me by repository.myProfile().collectAsState(initial = null)
-    val partner by repository.partnerProfile().collectAsState(initial = null)
-    val anniversary by repository.anniversaryMillis().collectAsState(initial = null)
+    var today by remember { mutableStateOf(Questions.dateKey()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            today = Questions.dateKey()
+            delay(30_000L)
+        }
+    }
+    val submittingAnswer by vm.submittingAnswer.collectAsStateWithLifecycle()
+    val writeFailed by vm.writeFailed.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val writeError = stringResource(R.string.shared_space_write_error)
+    LaunchedEffect(writeFailed) {
+        if (writeFailed) {
+            snackbar.showSnackbar(writeError)
+            vm.clearWriteError()
+        }
+    }
+    val moods by remember(repository) { repository.moods() }.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val answers by remember(repository, today) { repository.answers(today) }.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val events by remember(repository) { repository.events() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val me by remember(repository) { repository.myProfile() }.collectAsStateWithLifecycle(initialValue = null)
+    val partner by remember(repository) { repository.partnerProfile() }.collectAsStateWithLifecycle(initialValue = null)
+    val anniversary by remember(repository) { repository.anniversaryMillis() }.collectAsStateWithLifecycle(initialValue = null)
     var showAddEvent by remember { mutableStateOf(false) }
     var memoryLane by remember { mutableStateOf<Memory?>(null) }
-    LaunchedEffect(Unit) {
-        memoryLane = repository.randomMemoryForToday()
+    LaunchedEffect(repository, today) {
+        try {
+            memoryLane = repository.randomMemoryForToday()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Optional nostalgia must not prevent the rest of Us from opening.
+            memoryLane = null
+        }
     }
     val context = LocalContext.current
-    val voiceLetters by repository.voiceLetters().collectAsState(initial = emptyList())
+    val voiceLetters by remember(repository) { repository.voiceLetters() }.collectAsStateWithLifecycle(initialValue = emptyList())
     var recording by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableIntStateOf(0) }
     var showCaptionDialog by remember { mutableStateOf(false) }
     var pendingAudio by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val recorder = remember { VoiceRecorder(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(recorder, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                recorder.cancel()
+                recording = false
+                VoicePlayer.stop()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            recorder.cancel()
+            VoicePlayer.stop()
+        }
+    }
     var playingVoiceId by remember { mutableStateOf<String?>(null) }
-    val countdown by repository.countdownEvent().collectAsState(initial = null)
+    val countdown by remember(repository) { repository.countdownEvent() }.collectAsStateWithLifecycle(initialValue = null)
     var countdownTick by remember { mutableIntStateOf(0) }
     val currentCountdown = countdown
     LaunchedEffect(currentCountdown?.targetMillis) {
@@ -97,7 +143,7 @@ fun UsScreen(
     }
     var showCountdownPicker by remember { mutableStateOf(false) }
     var countdownTitle by remember { mutableStateOf("") }
-    val coupleColorName by repository.coupleColorName().collectAsState(initial = null)
+    val coupleColorName by remember(repository) { repository.coupleColorName() }.collectAsStateWithLifecycle(initialValue = null)
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -125,6 +171,7 @@ fun UsScreen(
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.us_title)) }) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -145,7 +192,7 @@ fun UsScreen(
             QuickPingRow(
                 onPingClick = onPingClick,
                 onSendPing = { type ->
-                    scope.launch { runCatching { repository.sendPing(type) } }
+                    vm.sendPing(type)
                 },
             )
 
@@ -184,7 +231,7 @@ fun UsScreen(
                             )
                             .background(Color(opt.primary), CircleShape)
                             .clickable {
-                                scope.launch { repository.setCoupleColor(opt.name) }
+                                vm.setCoupleColor(opt.name)
                             },
                     )
                 }
@@ -193,7 +240,7 @@ fun UsScreen(
             Spacer(Modifier.height(16.dp))
 
             // Streak celebration
-            val streak by repository.connectionStreak().collectAsState(initial = 0)
+            val streak by remember(repository) { repository.connectionStreak() }.collectAsStateWithLifecycle(initialValue = 0)
             if (streak >= 2) {
                 val streakScale by animateFloatAsState(
                     targetValue = 1f,
@@ -272,7 +319,7 @@ fun UsScreen(
                     .firstOrNull { it.key != repository.myUid }
                     ?.value
                     ?.takeIf { it.dateKey == today },
-                onPick = { emoji, word -> scope.launch { runCatching { repository.setMood(emoji, word) } } },
+                onPick = { emoji, word -> vm.setMood(emoji, word) },
             )
 
             // Memory Lane
@@ -322,9 +369,8 @@ fun UsScreen(
                 partnerAnswer = answers.entries
                     .firstOrNull { it.key != repository.myUid }
                     ?.value,
-                onSubmit = { text ->
-                    scope.launch { runCatching { repository.submitAnswer(today, text) } }
-                },
+                onSubmit = { text -> vm.submitAnswer(today, text) },
+                submitting = submittingAnswer,
             )
 
             Spacer(Modifier.height(24.dp))
@@ -376,13 +422,13 @@ fun UsScreen(
                 countdownTick = countdownTick,
                 showPicker = showCountdownPicker,
                 pickerTitle = countdownTitle,
-                onClearCountdown = { scope.launch { repository.clearCountdown() } },
+                onClearCountdown = { vm.clearCountdown() },
                 onShowPicker = { countdownTitle = ""; showCountdownPicker = true },
                 onDismissPicker = { showCountdownPicker = false },
                 onPickerTitleChange = { countdownTitle = it },
                 onStartCountdown = { millis ->
                     showCountdownPicker = false
-                    scope.launch { runCatching { repository.setCountdown(countdownTitle, millis) } }
+                    vm.setCountdown(countdownTitle, millis)
                 },
             )
 
@@ -396,11 +442,11 @@ fun UsScreen(
                 events = events,
                 showAddEvent = showAddEvent,
                 onAddClick = { showAddEvent = true },
-                onDeleteEvent = { id -> scope.launch { runCatching { repository.deleteEvent(id) } } },
+                onDeleteEvent = { id -> vm.deleteEvent(id) },
                 onDismissAddEvent = { showAddEvent = false },
                 onConfirmAddEvent = { title, millis ->
                     showAddEvent = false
-                    scope.launch { runCatching { repository.addEvent(title, millis) } }
+                    vm.addEvent(title, millis)
                 },
             )
         }

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.lovenote.app.R
 import com.lovenote.app.chat.VoicePlayer
 import com.lovenote.app.chat.VoiceRecorder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -249,6 +250,7 @@ private fun VoiceCaptionDialog(
 ) {
     var captionText by remember { mutableStateOf("") }
     var sendingError by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -259,6 +261,7 @@ private fun VoiceCaptionDialog(
             Column {
                 OutlinedTextField(
                     value = captionText,
+                    enabled = !sending,
                     onValueChange = { captionText = it },
                     label = { Text(stringResource(R.string.voice_caption_field_label)) },
                     singleLine = true,
@@ -272,16 +275,23 @@ private fun VoiceCaptionDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                sendingError = null
-                scope.launch {
-                    val result = runCatching { onConfirmCaption(captionText) }
-                    if (result.isFailure) {
-                        sendingError = context.getString(R.string.voice_caption_send_error, result.exceptionOrNull()?.message ?: context.getString(R.string.voice_caption_unknown_error))
-                    } else {
-                        onDismiss()
+                if (!sending) {
+                    sending = true
+                    sendingError = null
+                    scope.launch {
+                        try {
+                            onConfirmCaption(captionText)
+                            onDismiss()
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            sendingError = context.getString(R.string.shared_space_write_error)
+                        } finally {
+                            sending = false
+                        }
                     }
                 }
-            }) { Text(stringResource(R.string.send_button)) }
+            }, enabled = !sending) { Text(stringResource(if (sending) R.string.saving_daily_answer else R.string.send_button)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }

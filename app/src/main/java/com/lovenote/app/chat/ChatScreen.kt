@@ -63,6 +63,8 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -74,12 +76,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -91,6 +98,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
@@ -103,9 +111,13 @@ import java.io.File
 import com.lovenote.app.R
 import com.lovenote.app.call.CallManager
 import com.lovenote.app.notify.AppVisibility
-import com.lovenote.app.notify.Notifier
+import com.lovenote.app.call.callPermissions
+import com.lovenote.app.call.hasCallPermissions
+import com.lovenote.app.ui.Haptic
+import com.lovenote.app.ui.giveFeedback
 import com.lovenote.app.settings.AppSettings
 import com.lovenote.app.ui.Avatar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -121,25 +133,34 @@ fun ChatScreen(
 ) {
     val repository = vm.repository
     val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val sending by vm.sending.collectAsStateWithLifecycle()
+    val sendFailed by vm.sendFailed.collectAsStateWithLifecycle()
+    LaunchedEffect(sendFailed) {
+        if (sendFailed) {
+            snackbar.showSnackbar(context.getString(R.string.chat_draft_send_failed))
+            vm.clearSendError()
+        }
+    }
     // null = still loading (so the empty state doesn't flash on entry)
-    val messagesOrNull by repository.messages().collectAsState(initial = null)
+    val messagesOrNull by remember(repository) {
+        repository.resetPagination()
+        repository.messages()
+    }.collectAsStateWithLifecycle(initialValue = null)
     val messages = messagesOrNull.orEmpty()
     val listState = rememberLazyListState()
     var olderMessages by remember { mutableStateOf<List<Message>>(emptyList()) }
     var loadingMore by remember { mutableStateOf(false) }
     var hasMore by remember { mutableStateOf(true) }
 
-    // Snap to the newest message whenever one is sent or received.
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(0)
-    }
-
-    // Reset pagination cursor when the chat screen is freshly opened.
-    LaunchedEffect(Unit) {
-        repository.resetPagination()
-        olderMessages = emptyList()
-        hasMore = true
+    // Follow new arrivals only when already near the newest messages.
+    // Reading older history should not jump back to the bottom.
+    LaunchedEffect(messages.firstOrNull()?.id) {
+        if (messages.isNotEmpty() && listState.firstVisibleItemIndex <= 1) {
+            listState.animateScrollToItem(0)
+        }
     }
 
     // Combined list: newest first (real-time) + older (paginated, appended at tail).
@@ -147,30 +168,34 @@ fun ChatScreen(
     val allMessages = remember(messages, olderMessages) {
         messages + olderMessages.filter { it.id !in messageIds }
     }
+    val currentMessages by rememberUpdatedState(allMessages)
 
     // Load older messages when the user scrolls to the oldest end (top in reversed layout).
     LaunchedEffect(listState) {
         snapshotFlow {
-            // In reverseLayout=true: firstOrNull() is the top item (oldest visible).
-            val topIndex = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0
+            // Largest index is the oldest visible message in the reversed list.
+            val topIndex = listState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: 0
             val totalItems = listState.layoutInfo.totalItemsCount
-            topIndex >= totalItems - 3 && !loadingMore && hasMore && allMessages.isNotEmpty()
-        }.collect { shouldLoad ->
-            if (shouldLoad) {
+            topIndex to totalItems
+        }.collect { (topIndex, totalItems) ->
+            if (topIndex >= totalItems - 3 && !loadingMore && hasMore && currentMessages.isNotEmpty()) {
                 loadingMore = true
-                val loaded = runCatching { repository.loadOlderMessages() }.getOrDefault(emptyList())
-                if (loaded.isEmpty()) {
-                    hasMore = false
-                } else {
-                    olderMessages = olderMessages + loaded
+                try {
+                    val loaded = repository.loadOlderMessages()
+                    olderMessages = (olderMessages + loaded).distinctBy { it.id }
                     hasMore = repository.canLoadMore()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    snackbar.showSnackbar(context.getString(R.string.chat_history_failed))
+                } finally {
+                    loadingMore = false
                 }
-                loadingMore = false
             }
         }
     }
 
-    val partnerTypingAt by repository.partnerTypingAt().collectAsState(initial = null)
+    val partnerTypingAt by remember(repository) { repository.partnerTypingAt() }.collectAsStateWithLifecycle(initialValue = null)
     // Re-evaluate "Active …m ago" periodically even when nothing recomposes.
     var presenceNow by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -179,13 +204,13 @@ fun ChatScreen(
             presenceNow = System.currentTimeMillis()
         }
     }
-    val anniversary by repository.anniversaryMillis().collectAsState(initial = null)
-    val partner by repository.partnerProfile().collectAsState(initial = null)
+    val anniversary by remember(repository) { repository.anniversaryMillis() }.collectAsStateWithLifecycle(initialValue = null)
+    val partner by remember(repository) { repository.partnerProfile() }.collectAsStateWithLifecycle(initialValue = null)
     var viewingPhoto by remember { mutableStateOf<Message?>(null) }
-    var input by remember { mutableStateOf("") }
+    val input by vm.input.collectAsStateWithLifecycle()
     var reactingTo by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<Message?>(null) }
-    var replying by remember { mutableStateOf<Message?>(null) }
+    val editing by vm.editing.collectAsStateWithLifecycle()
+    val replying by vm.replying.collectAsStateWithLifecycle()
     var hiddenIds by remember { mutableStateOf(HiddenMessages.load(context)) }
     val visibleMessages = allMessages.filter { it.id !in hiddenIds }
     val clipboard = LocalClipboardManager.current
@@ -216,31 +241,65 @@ fun ChatScreen(
         partnerTyping = false
     }
 
-    var pendingPhoto by remember { mutableStateOf<String?>(null) }
-    var pendingOnce by remember { mutableStateOf(false) }
+    val pendingPhoto by vm.pendingPhoto.collectAsStateWithLifecycle()
+    val pendingOnce by vm.pendingOnce.collectAsStateWithLifecycle()
     var recording by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableStateOf(0) }
     var playingVoiceId by remember { mutableStateOf<String?>(null) }
     val recorder = remember { VoiceRecorder(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(recorder, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                recorder.cancel()
+                recording = false
+                VoicePlayer.stop()
+                playingVoiceId = null
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            recorder.cancel()
+        }
+    }
+    val sendingPhoto by vm.sendingPhoto.collectAsStateWithLifecycle()
+    val pendingVoice by vm.pendingVoice.collectAsStateWithLifecycle()
+    val sendingVoice by vm.sendingVoice.collectAsStateWithLifecycle()
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                pendingPhoto = runCatching { PhotoEncoder.encode(context, uri) }.getOrNull()
+                val encoded = runCatching { PhotoEncoder.encode(context, uri) }.getOrNull()
+                if (encoded != null) vm.setPendingPhoto(encoded)
+                else snackbar.showSnackbar(context.getString(R.string.chat_photo_failed))
             }
         }
     }
 
-    var cameraTarget by remember { mutableStateOf<Uri?>(null) }
+    var cameraTarget by rememberSaveable { mutableStateOf<Uri?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture(),
     ) { saved ->
         val uri = cameraTarget
-        if (saved && uri != null) {
+        cameraTarget = null
+        if (uri != null) {
             scope.launch {
-                pendingPhoto = runCatching { PhotoEncoder.encode(context, uri) }.getOrNull()
+                try {
+                    if (saved) {
+                        val encoded = runCatching { PhotoEncoder.encode(context, uri) }.getOrNull()
+                        if (encoded != null) vm.setPendingPhoto(encoded)
+                        else snackbar.showSnackbar(context.getString(R.string.chat_photo_failed))
+                    }
+                } finally {
+                    // This URI was created by launchCamera in our cache.
+                    val name = uri.lastPathSegment
+                    if (name != null && Regex("shot_[0-9]+[.]jpg").matches(name)) {
+                        File(File(context.cacheDir, "camera"), name).delete()
+                    }
+                }
             }
         }
     }
@@ -250,16 +309,22 @@ fun ChatScreen(
         val file = File(dir, "shot_${System.currentTimeMillis()}.jpg")
         val uri = FileProvider.getUriForFile(context, "com.lovenote.app.fileprovider", file)
         cameraTarget = uri
-        cameraLauncher.launch(uri)
+        runCatching { cameraLauncher.launch(uri) }.onFailure {
+            file.delete()
+            cameraTarget = null
+            scope.launch { snackbar.showSnackbar(context.getString(R.string.chat_camera_failed)) }
+        }
     }
 
     fun stopAndSendVoice() {
         val result = runCatching { recorder.stop() }.getOrNull()
         recording = false
-        // Haptic feedback for recording completion
-        Notifier.vibrate(context)
+        view.giveFeedback(if (result != null) Haptic.CONFIRM else Haptic.REJECT)
+        if (result == null) scope.launch {
+            snackbar.showSnackbar(context.getString(R.string.chat_recording_failed))
+        }
         result?.let { (audio, duration) ->
-            scope.launch { runCatching { repository.sendVoice(audio, duration) } }
+            vm.sendVoiceDraft(audio, duration)
         }
     }
 
@@ -270,9 +335,12 @@ fun ChatScreen(
             runCatching { recorder.start() }.onSuccess {
                 recording = true
                 recordSeconds = 0
-                // Haptic feedback for recording start
-                Notifier.vibrate(context)
+                view.giveFeedback(Haptic.CONFIRM)
+            }.onFailure {
+                scope.launch { snackbar.showSnackbar(context.getString(R.string.chat_recording_failed)) }
             }
+        } else {
+            scope.launch { snackbar.showSnackbar(context.getString(R.string.chat_microphone_denied)) }
         }
     }
 
@@ -286,6 +354,7 @@ fun ChatScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 expandedHeight = 52.dp,
@@ -322,26 +391,35 @@ fun ChatScreen(
                     }
                 },
                 actions = {
-                    var pendingCallVideo by remember { mutableStateOf<Boolean?>(null) }
-                    val callPermissions = rememberLauncherForActivityResult(
+                    var pendingCallVideo by rememberSaveable { mutableStateOf<Boolean?>(null) }
+                    val permissionLauncher = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestMultiplePermissions(),
-                    ) { grants ->
+                    ) {
                         val video = pendingCallVideo
                         pendingCallVideo = null
-                        if (video != null && grants.values.all { it }) {
-                            CallManager.startCall(context, video)
+                        if (video != null) {
+                            if (context.hasCallPermissions(video)) {
+                                CallManager.startCall(context, video)
+                            } else {
+                                view.giveFeedback(Haptic.REJECT)
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (video) R.string.call_video_permission else R.string.call_audio_permission,
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                            }
                         }
                     }
 
                     fun requestCall(video: Boolean) {
-                        pendingCallVideo = video
-                        callPermissions.launch(
-                            if (video) {
-                                arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
-                            } else {
-                                arrayOf(Manifest.permission.RECORD_AUDIO)
-                            },
-                        )
+                        if (CallManager.state != CallManager.State.Idle || pendingCallVideo != null) return
+                        view.giveFeedback()
+                        if (context.hasCallPermissions(video)) {
+                            CallManager.startCall(context, video)
+                        } else {
+                            pendingCallVideo = video
+                            permissionLauncher.launch(callPermissions(video))
+                        }
                     }
 
                     IconButton(onClick = { requestCall(false) }) {
@@ -378,7 +456,7 @@ fun ChatScreen(
                                 onClick = {
                                     scope.launch {
                                         runCatching { repository.send(AppSettings.nudgeText) }
-                                        Notifier.vibrate(context)
+                                            .onSuccess { view.giveFeedback(Haptic.CONFIRM) }
                                     }
                                 },
                                 onLongClick = { editNudge = true },
@@ -551,8 +629,8 @@ fun ChatScreen(
                                     },
                                     onReply = {
                                         reactingTo = null
-                                        editing = null
-                                        replying = message
+                                        vm.setEditing(null)
+                                        vm.setReplying(message)
                                     },
                                     onDelete = {
                                         reactingTo = null
@@ -564,8 +642,8 @@ fun ChatScreen(
                                     },
                                     onEdit = {
                                         reactingTo = null
-                                        editing = message
-                                        input = message.body
+                                        vm.setEditing(message)
+                                        vm.setInput(message.body)
                                     },
                                     onCopy = {
                                         reactingTo = null
@@ -630,6 +708,25 @@ fun ChatScreen(
                 }
             }
 
+            if (pendingVoice != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(if (sendingVoice) R.string.chat_voice_sending else R.string.chat_voice_draft),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = { vm.retryVoice() }, enabled = !sendingVoice) {
+                        Text(stringResource(R.string.pairing_retry))
+                    }
+                    IconButton(onClick = { vm.discardVoiceDraft() }, enabled = !sendingVoice) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.content_description_cancel))
+                    }
+                }
+            }
+
             // Reply banner
             replying?.let { target ->
                 Surface(
@@ -666,7 +763,7 @@ fun ChatScreen(
                                 maxLines = 1,
                             )
                         }
-                        IconButton(onClick = { replying = null }) {
+                        IconButton(onClick = { vm.setReplying(null) }) {
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.content_description_cancel_reply))
                         }
                     }
@@ -694,8 +791,8 @@ fun ChatScreen(
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = {
-                            editing = null
-                            input = ""
+                            vm.setEditing(null)
+                            vm.setInput("")
                         }) {
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.content_description_cancel_edit))
                         }
@@ -741,7 +838,7 @@ fun ChatScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Switch(
                                     checked = pendingOnce,
-                                    onCheckedChange = { pendingOnce = it },
+                                    onCheckedChange = { vm.setPendingOnce(it) },
                                 )
                                 Text(
                                     text = stringResource(R.string.view_once),
@@ -751,18 +848,14 @@ fun ChatScreen(
                             }
                         }
                         IconButton(onClick = {
-                            pendingPhoto = null
-                            pendingOnce = false
+                            vm.setPendingPhoto(null)
+                            vm.setPendingOnce(false)
                         }) {
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.content_description_cancel))
                         }
                         IconButton(onClick = {
-                            val photo = encoded
-                            val once = pendingOnce
-                            pendingPhoto = null
-                            pendingOnce = false
-                            scope.launch { runCatching { repository.sendPhoto(photo, once) } }
-                        }) {
+                            vm.sendPendingPhoto()
+                        }, enabled = !sendingPhoto) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Send,
                                 contentDescription = stringResource(R.string.content_description_send_photo),
@@ -842,7 +935,7 @@ fun ChatScreen(
                             IconButton(onClick = {
                                 recorder.cancel()
                                 recording = false
-                                Notifier.vibrate(context)
+                                view.giveFeedback(Haptic.REJECT)
                             }) {
                                 Icon(
                                     Icons.Filled.Close,
@@ -861,7 +954,7 @@ fun ChatScreen(
                                     TextField(
                                         value = input,
                                         onValueChange = {
-                                            input = it
+                                            vm.setInput(it)
                                             val now = System.currentTimeMillis()
                                             if (it.isNotBlank() &&
                                                 now - lastHeartbeat > TYPING_HEARTBEAT_MILLIS
@@ -939,25 +1032,13 @@ fun ChatScreen(
                     modifier = Modifier
                         .size(52.dp)
                         .scale(sendButtonScale)
-                        .clickable {
+                        .clickable(enabled = !sending) {
                             when {
                                 recording -> stopAndSendVoice()
                                 input.isNotBlank() -> {
-                                    val text = input
-                                    val editTarget = editing
-                                    val replyTarget = replying
-                                    input = ""
-                                    editing = null
-                                    replying = null
-                                    scope.launch {
-                                        if (editTarget != null) {
-                                            runCatching { repository.edit(editTarget.id, text) }
-                                        } else {
-                                            repository.send(text, replyTo = replyTarget)
-                                        }
-                                    }
+                                    vm.sendDraft()
                                 }
-                                else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                else -> if (pendingVoice == null) micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
                     shape = CircleShape,
@@ -965,6 +1046,11 @@ fun ChatScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         when {
+                            sending -> CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp,
+                            )
                             recording -> {
                                 Icon(
                                     Icons.Filled.Close,

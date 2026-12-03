@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lovenote.app.R
+import com.lovenote.app.ui.ConfirmDeleteDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,6 +48,8 @@ fun SpecialDatesSection(
     onDismissAddEvent: () -> Unit,
     onConfirmAddEvent: (String, Long) -> Unit,
 ) {
+    var eventToDelete by remember { mutableStateOf<CoupleEvent?>(null) }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -94,9 +97,18 @@ fun SpecialDatesSection(
         events.forEach { event ->
             EventRow(
                 event = event,
-                onDelete = { onDeleteEvent(event.id) },
+                onDelete = { eventToDelete = event },
             )
         }
+    }
+
+    eventToDelete?.let { event ->
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.delete_special_date_title),
+            message = stringResource(R.string.delete_special_date_message),
+            onConfirm = { onDeleteEvent(event.id) },
+            onDismiss = { eventToDelete = null },
+        )
     }
 
     if (showAddEvent) {

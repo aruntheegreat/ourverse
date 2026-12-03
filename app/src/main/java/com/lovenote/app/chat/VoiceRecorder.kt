@@ -3,6 +3,7 @@ package com.lovenote.app.chat
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.SystemClock
 import android.util.Base64
 import java.io.File
 
@@ -21,7 +22,7 @@ class VoiceRecorder(private val context: Context) {
     }
 
     fun start() {
-        stopQuietly()
+        cancel()
         val out = File.createTempFile("voice", ".m4a", context.cacheDir)
         val r = if (Build.VERSION.SDK_INT >= 31) {
             MediaRecorder(context)
@@ -29,33 +30,37 @@ class VoiceRecorder(private val context: Context) {
             @Suppress("DEPRECATION")
             MediaRecorder()
         }
-        r.setAudioSource(MediaRecorder.AudioSource.MIC)
-        r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        r.setAudioChannels(1)
-        r.setAudioSamplingRate(22050)
-        r.setAudioEncodingBitRate(24000)
-        r.setMaxDuration(MAX_SECONDS * 1000)
-        r.setOutputFile(out.absolutePath)
-        r.prepare()
-        r.start()
         recorder = r
         file = out
-        startedAtMillis = System.currentTimeMillis()
+        try {
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(1)
+            r.setAudioSamplingRate(22050)
+            r.setAudioEncodingBitRate(24000)
+            r.setMaxDuration(MAX_SECONDS * 1000)
+            r.setOutputFile(out.absolutePath)
+            r.prepare()
+            r.start()
+            startedAtMillis = SystemClock.elapsedRealtime()
+        } catch (error: Exception) {
+            cancel()
+            throw error
+        }
     }
 
     /** Stops and returns (base64Audio, durationSec), or null if too short or too large. */
     fun stop(): Pair<String, Long>? {
         val out = file ?: return null
+        file = null
         stopQuietly()
-        val durationSec = (System.currentTimeMillis() - startedAtMillis) / 1000L
-        val bytes = out.readBytes()
-        out.delete()
+        val durationSec = (SystemClock.elapsedRealtime() - startedAtMillis) / 1000L
+        val bytes = try { out.readBytes() } finally { out.delete() }
         if (durationSec < 1 || bytes.isEmpty()) return null
         if (bytes.size > MAX_BYTES) {
-            // Truncate to max allowed size instead of throwing
-            val trimmed = bytes.copyOf(MAX_BYTES)
-            return Base64.encodeToString(trimmed, Base64.NO_WRAP) to durationSec
+            // Cutting an MP4 container produces an unplayable recording.
+            return null
         }
         return Base64.encodeToString(bytes, Base64.NO_WRAP) to durationSec
     }

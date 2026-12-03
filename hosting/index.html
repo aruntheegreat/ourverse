@@ -1,52 +1,172 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OurVerse ❤ — Download</title>
-    <style>
-        body {
-            font-family: system-ui, sans-serif;
-            background: #17131a;
-            color: #fff;
-            display: flex;
-            min-height: 100vh;
-            margin: 0;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-        }
-        .card {
-            padding: 40px 32px;
-            max-width: 420px;
-        }
-        h1 { color: #e91e63; font-size: 2.2rem; margin-bottom: 4px; }
-        p { color: #cbb8c4; line-height: 1.5; }
-        a.button {
-            display: inline-block;
-            margin-top: 24px;
-            background: #e91e63;
-            color: #fff;
-            text-decoration: none;
-            padding: 14px 32px;
-            border-radius: 28px;
-            font-size: 1.1rem;
-            font-weight: 600;
-        }
-        .hint { font-size: 0.85rem; margin-top: 20px; color: #8f7d88; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17151c">
+  <meta name="description" content="OurVerse is a space for two. Call on Android, exchange messages and photos, answer daily questions, and save shared memories.">
+  <meta property="og:title" content="OurVerse — A little closer, every day">
+  <meta property="og:description" content="Voice and video calls on Android, daily questions, and a shared space for you and your person.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://ourverse-98c44.web.app/app/icon-512.png">
+  <link rel="icon" href="/app/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <title>OurVerse — A little closer, every day</title>
 </head>
 <body>
-    <div class="card">
-        <h1>OurVerse ❤</h1>
-        <p>A tiny universe for two people. Chat, leave little notes on each
-        other's home screen, and keep them close as your wallpaper.</p>
-        <a class="button" href="https://github.com/Arun125arun/ourverse/releases/download/v0.56/OurVerse-v0.56.apk">Download v0.56 for Android</a>
-        <br>
-        <a class="button" href="/app/" style="background:#7c4dff">Open on iPhone / Web</a>
-        <p class="hint">After downloading, open the file and allow
-        "install from this source" if your phone asks. Updates can be
-        downloaded from inside the app: Settings → Check for updates.</p>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+  <header class="site-header">
+    <a class="brand" href="/"><img src="/app/icon-192.png" width="32" height="32" alt="">ourverse</a>
+    <nav aria-label="Main navigation">
+      <a href="#calls">Calls</a>
+      <a href="#moments">Features</a>
+      <a href="#platforms">Get the app</a>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="hero">
+      <div>
+        <h1>Different places.<br>Same <em>little world.</em></h1>
+        <p class="intro">A shared space for you and your partner to call, check in, and save favorite memories.</p>
+        <div class="actions">
+          <a class="button" data-android-download href="https://github.com/Arun125arun/ourverse/releases/download/v0.56/OurVerse-v0.56.apk">Download for Android</a>
+          <a class="button secondary" href="/app/">Open web companion</a>
+        </div>
+      </div>
+      <figure class="call-preview">
+        <div class="call-preview-screen" aria-hidden="true">
+          <span class="call-avatar">A</span>
+          <div class="call-person">
+            <strong>Alex</strong>
+            <span>Voice call · 04:26</span>
+          </div>
+          <div class="call-preview-controls">
+            <span>Mute</span><span>Speaker</span><span>End call</span>
+          </div>
+        </div>
+        <figcaption>Illustration of an OurVerse voice call</figcaption>
+      </figure>
     </div>
+
+    <section id="calls" aria-labelledby="calls-title">
+      <h2 id="calls-title">Calls on Android</h2>
+      <p class="section-intro">Open your partner’s chat and tap the phone or video icon. Calling requires the OurVerse Android app on both devices.</p>
+      <dl class="grid call-features">
+        <div>
+          <dt>Voice calls</dt>
+          <dd>Catch up or talk while you go about your day.</dd>
+        </div>
+        <div>
+          <dt>Video calls</dt>
+          <dd>See each other and switch between your front and back cameras.</dd>
+        </div>
+        <div>
+          <dt>Screen sharing</dt>
+          <dd>Show your partner what’s on your phone during a video call.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section id="moments" aria-labelledby="moments-title">
+      <h2 id="moments-title">Make time for the little things</h2>
+      <div class="grid feature-grid">
+        <article class="feature">
+          <h3>Messages and voice notes</h3>
+          <p>Send a message or photo, or record a voice note on Android.</p>
+        </article>
+        <article class="feature">
+          <h3>Daily questions</h3>
+          <p>Answer the same question and see each other’s responses once you’ve both answered.</p>
+        </article>
+        <article class="feature">
+          <h3>Mood check-ins</h3>
+          <p>Share how you’re feeling and see how your partner’s day is going.</p>
+        </article>
+        <article class="feature">
+          <h3>Shared memories</h3>
+          <p>Keep favorite photos and dates in one shared timeline.</p>
+        </article>
+        <article class="feature">
+          <h3>Dates and to-dos</h3>
+          <p>Count down to special dates and keep a shared to-do list on Android.</p>
+        </article>
+        <article class="feature">
+          <h3>Stories and time capsules</h3>
+          <p>Share a story today or schedule a time capsule to open later on Android.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="platforms" aria-labelledby="platforms-title">
+      <h2 id="platforms-title">Get OurVerse</h2>
+      <p class="section-intro">Use the same account and pairing on Android and the web.</p>
+      <div class="grid platform-grid">
+        <article class="platform">
+          <h3>Android app</h3>
+          <p>Get the full app with calling, screen sharing, and voice notes.</p>
+          <a class="button" data-android-download href="https://github.com/Arun125arun/ourverse/releases/download/v0.56/OurVerse-v0.56.apk">Download for Android</a>
+        </article>
+        <article class="platform">
+          <h3>iPhone and web</h3>
+          <p>Use chat, photos, check-ins, daily questions, and memories in your browser. On iPhone, add it to your Home Screen from Safari.</p>
+          <a class="button secondary" href="/app/">Open web companion</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="start" aria-labelledby="start-title">
+      <h2 id="start-title">Pair with your partner</h2>
+      <ol class="steps">
+        <li><h3>Sign in with Google</h3><p>Open OurVerse on your device.</p></li>
+        <li><h3>Create an invite code</h3><p>One of you creates a space and shares the six-character code.</p></li>
+        <li><h3>Join the shared space</h3><p>The other enters the code to pair.</p></li>
+      </ol>
+    </section>
+
+    <section class="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Frequently asked questions</h2>
+      <details>
+        <summary>Can I call from an iPhone?</summary>
+        <p>Voice and video calls and screen sharing require the Android app on both devices. The iPhone web companion supports messages, photos, daily questions, mood check-ins, and shared memories.</p>
+      </details>
+      <details>
+        <summary>How do I install the Android app?</summary>
+        <p>The download button opens an APK from our GitHub release page. Open the downloaded file and allow installation from that source if Android asks. OurVerse checks for updates when you open it, and you can also check from Settings.</p>
+      </details>
+      <details>
+        <summary>What happens to our shared space if I delete my account?</summary>
+        <p>Android Settings includes an account deletion option. Deletion removes the shared space for both partners and ends the pairing. Read the confirmation carefully before continuing.</p>
+      </details>
+      <details>
+        <summary>Is OurVerse end-to-end encrypted?</summary>
+        <p>OurVerse uses Firebase sign-in and database access rules to restrict shared content to paired accounts. It does not currently provide end-to-end encryption. Keep that in mind when choosing what to share.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <a class="brand" href="/"><img src="/app/icon-192.png" width="32" height="32" alt="">ourverse</a>
+    <a href="#platforms">Get OurVerse</a>
+  </footer>
+</div>
+<script>
+  // Match the Android updater while retaining a direct download if the manifest is unavailable.
+  fetch('/version.json', { cache: 'no-cache' }).then(response => {
+    if (!response.ok) throw new Error('Release unavailable');
+    return response.json();
+  }).then(release => {
+    const name = release.versionName;
+    if (!Number.isSafeInteger(release.versionCode) || release.versionCode <= 0 ||
+        typeof name !== 'string' || !/^[0-9][A-Za-z0-9._-]{0,63}$/.test(name)) return;
+    const url = `https://github.com/Arun125arun/ourverse/releases/download/v${name}/OurVerse-v${name}.apk`;
+    if (release.url !== url) return;
+
+    document.querySelectorAll('[data-android-download]').forEach(link => {
+      link.href = url;
+    });
+  }).catch(() => {});
+</script>
 </body>
 </html>

@@ -58,6 +58,7 @@ class ChatRepository(
      * Returns the loaded messages (empty list when there are no more).
      */
     suspend fun loadOlderMessages(): List<Message> {
+        if (!hasMore) return emptyList()
         val cursor = oldestCursor
         val baseQuery = messagesRef
             .orderBy("sentAt", Query.Direction.DESCENDING)
@@ -247,6 +248,12 @@ class ChatRepository(
             .limit(PAGE_SIZE)
             .snapshots()
             .map { snapshot ->
+                // Begin older-page requests after the live window instead of
+                // downloading its first 50 messages for a second time.
+                if (oldestCursor == null && snapshot.documents.isNotEmpty()) {
+                    oldestCursor = snapshot.documents.last()
+                    hasMore = snapshot.documents.size.toLong() == PAGE_SIZE
+                }
                 snapshot.documents.map { doc ->
                     Message.fromMap(doc.id, doc.data ?: emptyMap())
                 }

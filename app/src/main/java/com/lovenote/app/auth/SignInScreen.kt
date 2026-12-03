@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,12 +73,13 @@ fun SignInScreen(onSignedIn: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0A0A)),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -87,13 +90,13 @@ fun SignInScreen(onSignedIn: () -> Unit) {
                 modifier = Modifier
                     .size(100.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1A1A1A)),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.Favorite,
                     contentDescription = stringResource(R.string.content_description_ourverse_logo),
-                    tint = Color(0xFFE53935),
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(48.dp)
                         .scale(heartbeat),
@@ -106,13 +109,13 @@ fun SignInScreen(onSignedIn: () -> Unit) {
                 text = stringResource(R.string.app_name),
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
                 letterSpacing = 1.sp,
             )
             Text(
                 text = stringResource(R.string.signin_tagline),
                 fontSize = 14.sp,
-                color = Color(0xFF666666),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 letterSpacing = 3.sp,
                 modifier = Modifier.padding(top = 6.dp),
             )
@@ -122,7 +125,7 @@ fun SignInScreen(onSignedIn: () -> Unit) {
             if (busy) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(44.dp),
-                    color = Color(0xFFE53935),
+                    color = MaterialTheme.colorScheme.primary,
                     strokeWidth = 3.dp,
                 )
             } else {
@@ -146,8 +149,8 @@ fun SignInScreen(onSignedIn: () -> Unit) {
                         .fillMaxWidth()
                         .height(56.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFE53935),
-                        contentColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 ) {
@@ -158,7 +161,7 @@ fun SignInScreen(onSignedIn: () -> Unit) {
                         Icon(
                             imageVector = Icons.Filled.AccountCircle,
                             contentDescription = stringResource(R.string.content_description_google_account),
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(22.dp),
                         )
                         Spacer(Modifier.width(10.dp))
@@ -176,7 +179,7 @@ fun SignInScreen(onSignedIn: () -> Unit) {
             error?.let {
                 Text(
                     text = it,
-                    color = Color(0xFFE53935),
+                    color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
@@ -190,7 +193,7 @@ fun SignInScreen(onSignedIn: () -> Unit) {
             Text(
                 text = stringResource(R.string.terms_privacy),
                 fontSize = 11.sp,
-                color = Color(0xFF444444),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()

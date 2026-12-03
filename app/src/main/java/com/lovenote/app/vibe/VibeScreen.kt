@@ -37,6 +37,8 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +65,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
 import com.lovenote.app.rituals.ritualTemplates
@@ -82,9 +88,17 @@ fun VibeScreen(
     val repository = vm.repository
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val songs by repository.songs().collectAsState(initial = emptyList())
-    val rituals by repository.rituals().collectAsState(initial = emptyList())
-    val partner by repository.partnerProfile().collectAsState(initial = null)
+    val snackbar = remember { SnackbarHostState() }
+    val writeFailed by vm.writeFailed.collectAsStateWithLifecycle()
+    LaunchedEffect(writeFailed) {
+        if (writeFailed) {
+            snackbar.showSnackbar(context.getString(R.string.shared_space_write_error))
+            vm.clearWriteError()
+        }
+    }
+    val songs by remember(repository) { repository.songs() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val rituals by remember(repository) { repository.rituals() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val partner by remember(repository) { repository.partnerProfile() }.collectAsStateWithLifecycle(initialValue = null)
     var showShareSheet by remember { mutableStateOf(false) }
     var showCreateRitual by remember { mutableStateOf(false) }
     var showTemplates by remember { mutableStateOf(false) }
@@ -93,8 +107,16 @@ fun VibeScreen(
     var playingSong by remember { mutableStateOf<SharedSong?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        onDispose { player.release() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) player.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.release()
+        }
     }
 
     LaunchedEffect(playingSong) {
@@ -114,6 +136,11 @@ fun VibeScreen(
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playingSong = null
+                isPlaying = false
+                scope.launch { snackbar.showSnackbar(context.getString(R.string.song_playback_failed)) }
+            }
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
@@ -142,7 +169,7 @@ fun VibeScreen(
         CreateRitualSheet(
             onDismiss = { showCreateRitual = false },
             onCreate = { name, desc, freq, action, time, days, prompt ->
-                scope.launch { runCatching { repository.createRitual(name, desc, freq, action, time, days, prompt) } }
+                repository.createRitual(name, desc, freq, action, time, days, prompt)
             },
         )
     }
@@ -152,26 +179,14 @@ fun VibeScreen(
             onDismiss = { showTemplates = false },
             onSelect = { template ->
                 showTemplates = false
-                scope.launch {
-                    runCatching {
-                        val days = when (template.frequency) {
-                            "weekly" -> listOf(1, 3, 5)
-                            "monthly" -> listOf(1)
-                            else -> emptyList()
-                        }
-                        repository.createRitual(
-                            template.name, template.description,
-                            template.frequency, template.actionType,
-                            "09:00", days, template.prompt,
-                        )
-                    }
-                }
+                vm.createFromTemplate(template)
             },
         )
     }
 
     Box {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(title = { Text(stringResource(R.string.vibe_title)) })
             },
@@ -235,14 +250,14 @@ fun VibeScreen(
                             },
                             onReact = { emoji ->
                                 val newReaction = if (song.reaction == emoji) null else emoji
-                                scope.launch { runCatching { repository.reactToSong(song.id, newReaction) } }
+                                vm.reactToSong(song.id, newReaction)
                             },
                             onDelete = {
                                 if (playingSong?.id == song.id) {
                                     player.stop()
                                     playingSong = null
                                 }
-                                scope.launch { runCatching { repository.deleteSong(song.id) } }
+                                vm.deleteSong(song.id)
                             },
                         )
                         Spacer(Modifier.height(8.dp))

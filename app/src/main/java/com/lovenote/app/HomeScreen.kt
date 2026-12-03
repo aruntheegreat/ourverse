@@ -1,7 +1,12 @@
 package com.lovenote.app
 
+import android.Manifest
 import android.app.Application
+import android.content.Context
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -29,7 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,8 +45,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lovenote.app.call.CallManager
@@ -52,7 +59,11 @@ import com.lovenote.app.R
 import com.lovenote.app.chat.ChatScreen
 import com.lovenote.app.notify.AppVisibility
 import com.lovenote.app.notify.Notifier
+import com.lovenote.app.notify.NotificationRoute
+import com.lovenote.app.notify.notificationPreview
+import com.lovenote.app.ui.giveFeedback
 import com.lovenote.app.notify.NotifyState
+import com.lovenote.app.settings.AppUpdateViewModel
 import com.lovenote.app.settings.SettingsScreen
 import com.lovenote.app.ping.PingScreen
 import com.lovenote.app.stories.StoryRepository
@@ -76,14 +87,22 @@ internal enum class HomeScreen {
 }
 
 @Composable
-internal fun Home(coupleId: String, onLoggedOut: () -> Unit) {
+internal fun Home(
+    coupleId: String,
+    updates: AppUpdateViewModel,
+    route: NotificationRoute?,
+    onRouteHandled: () -> Unit,
+    onLoggedOut: () -> Unit,
+) {
     val context = LocalContext.current
+    val view = LocalView.current
     val app = context.applicationContext as Application
     val chatRepository = remember(coupleId) { ChatRepository(coupleId) }
     val usRepository = remember(coupleId) { UsRepository(coupleId) }
     val vibeRepository = remember(coupleId) { VibeRepository(coupleId) }
     val storyRepository = remember(coupleId) { StoryRepository(coupleId) }
     val chatViewModel: ChatViewModel = viewModel(
+        key = "chat:${chatRepository.myUid}:$coupleId",
         factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -91,6 +110,7 @@ internal fun Home(coupleId: String, onLoggedOut: () -> Unit) {
         },
     )
     val usViewModel: UsViewModel = viewModel(
+        key = "us:${usRepository.myUid}:$coupleId",
         factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -98,30 +118,73 @@ internal fun Home(coupleId: String, onLoggedOut: () -> Unit) {
         },
     )
     val vibeViewModel: VibeViewModel = viewModel(
+        key = "vibe:${vibeRepository.myUid}:$coupleId",
         factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 VibeViewModel(vibeRepository) as T
         },
     )
-    val partner by chatRepository.partnerProfile().collectAsState(initial = null)
-    val myProfile by chatRepository.myProfile().collectAsState(initial = null)
+    val partner by remember(chatRepository) { chatRepository.partnerProfile() }.collectAsStateWithLifecycle(initialValue = null)
+    val myProfile by remember(chatRepository) { chatRepository.myProfile() }.collectAsStateWithLifecycle(initialValue = null)
     var screen by remember { mutableStateOf(HomeScreen.CHAT) }
 
     LaunchedEffect(coupleId) {
         CallManager.watch(context, coupleId, chatRepository.myUid)
     }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val callState = CallManager.state
+    LaunchedEffect(route == null && callState == CallManager.State.Idle) {
+        if (Build.VERSION.SDK_INT >= 33 && route == null && callState == CallManager.State.Idle) {
+            val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("askedForNotificationPermission", false) &&
+                !NotificationManagerCompat.from(context).areNotificationsEnabled()
+            ) {
+                prefs.edit().putBoolean("askedForNotificationPermission", true).apply()
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
     val backStack = remember { mutableStateListOf<HomeScreen>() }
 
     fun navigate(to: HomeScreen) {
         if (to != screen) {
-            backStack.add(screen)
+            if (to in listOf(HomeScreen.CHAT, HomeScreen.US, HomeScreen.STORY, HomeScreen.VIBE)) {
+                backStack.clear()
+            } else {
+                backStack.add(screen)
+            }
             screen = to
         }
     }
 
     BackHandler(enabled = backStack.isNotEmpty()) {
         screen = backStack.removeAt(backStack.lastIndex)
+    }
+
+    LaunchedEffect(route) {
+        if (route == null) return@LaunchedEffect
+        if (route.coupleId != coupleId) {
+            onRouteHandled()
+            return@LaunchedEffect
+        }
+        when (route.destination) {
+            NotificationRoute.CHAT -> navigate(HomeScreen.CHAT)
+            NotificationRoute.STORY -> navigate(HomeScreen.STORY)
+            NotificationRoute.PING -> navigate(HomeScreen.PING)
+            NotificationRoute.US -> navigate(HomeScreen.US)
+            NotificationRoute.ANSWER -> {
+                // Give Firestore time to restore the ringing session on a cold launch.
+                delay(10_000)
+            }
+        }
+        onRouteHandled()
+    }
+
+    LaunchedEffect(screen, coupleId, route) {
+        if (screen == HomeScreen.CHAT && (route == null || route.destination == NotificationRoute.CHAT)) {
+            Notifier.cancelMessages(context, coupleId)
+        }
     }
 
     LaunchedEffect(coupleId) {
@@ -137,21 +200,20 @@ internal fun Home(coupleId: String, onLoggedOut: () -> Unit) {
             val newest = list.firstOrNull { !it.isMine(chatRepository.myUid) }
                 ?: return@collect
             val millis = newest.sentAt?.toDate()?.time ?: return@collect
-            if (!firstEmission && millis > NotifyState.lastMessageMillis(context)) {
-                if (AppVisibility.chatVisible) {
-                    Notifier.vibrate(context)
-                } else {
-                    Notifier.notifyMessage(
-                        context,
-                        when {
-                            newest.isPhoto -> context.getString(R.string.notification_photo)
-                            newest.isVoice -> context.getString(R.string.notification_voice_note)
-                            else -> newest.body
-                        },
-                    )
+            if (AppVisibility.appVisible && millis > NotifyState.lastMessageMillis(context)) {
+                NotifyState.setLastMessage(context, millis)
+                if (!firstEmission && !newest.seen) {
+                    if (screen == HomeScreen.CHAT && CallManager.state == CallManager.State.Idle) {
+                        view.giveFeedback()
+                    } else if (screen != HomeScreen.CHAT) {
+                        Notifier.notifyMessage(
+                            context, coupleId,
+                            partner?.name?.takeIf { it.isNotBlank() } ?: context.getString(R.string.default_name_partner),
+                            newest.notificationPreview(context), millis,
+                        )
+                    }
                 }
             }
-            NotifyState.setLastMessage(context, millis)
             firstEmission = false
         }
     }
@@ -187,7 +249,7 @@ internal fun Home(coupleId: String, onLoggedOut: () -> Unit) {
                             icon = Icons.Filled.Favorite,
                             label = stringResource(R.string.tab_us),
                             selected = screen == HomeScreen.US || screen == HomeScreen.MEMORIES ||
-                                screen == HomeScreen.TODOS,
+                                screen == HomeScreen.TODOS || screen == HomeScreen.PING,
                             onClick = { navigate(HomeScreen.US) },
                         )
                         BottomBarItem(
@@ -218,6 +280,7 @@ internal fun Home(coupleId: String, onLoggedOut: () -> Unit) {
                 ) { target ->
                     when (target) {
                         HomeScreen.SETTINGS -> SettingsScreen(
+                            updates = updates,
                             onBack = { navigate(HomeScreen.CHAT) },
                             onLoggedOut = onLoggedOut,
                             chatRepository = chatRepository,
@@ -273,6 +336,9 @@ internal fun Home(coupleId: String, onLoggedOut: () -> Unit) {
         CallOverlay(
             partnerName = partner?.name ?: stringResource(R.string.default_name_partner),
             partnerPhoto = partner?.photoUrl ?: "",
+            coupleId = coupleId,
+            route = route,
+            onRouteHandled = onRouteHandled,
         )
     }
 }

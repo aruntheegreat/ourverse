@@ -13,10 +13,13 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.lovenote.app.MainActivity
 import com.lovenote.app.R
 import com.lovenote.app.chat.Message
+import com.lovenote.app.call.CallManager
+import com.lovenote.app.call.toCallSignal
 
 
 /**
@@ -30,6 +33,9 @@ class ListenerService : Service() {
     private val coupleRegistrations = mutableListOf<ListenerRegistration>()
     private var coupleId: String? = null
     private var attachedUid: String? = null
+    private var partnerRegistration: ListenerRegistration? = null
+    private var partnerName: String? = null
+    private var partnerUid: String? = null
     private var authListener: FirebaseAuth.AuthStateListener? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -50,6 +56,7 @@ class ListenerService : Service() {
                 uid == null -> {
                     detachAll()
                     attachedUid = null
+                    CallManager.stopWatching()
                 }
             }
         }
@@ -68,41 +75,69 @@ class ListenerService : Service() {
     private fun detachAll() {
         registrations.forEach { it.remove() }
         registrations.clear()
+        detachCouple()
+        coupleId = null
+    }
+
+    private fun detachCouple() {
         coupleRegistrations.forEach { it.remove() }
         coupleRegistrations.clear()
-        coupleId = null
+        partnerRegistration?.remove()
+        partnerRegistration = null
+        partnerName = null
+        partnerUid = null
+        Notifier.cancelIncomingCall(this)
     }
 
     private fun attach(uid: String) {
         val db = FirebaseFirestore.getInstance()
         registrations += db.collection("users").document(uid)
             .addSnapshotListener { snap, _ ->
-                val cid = snap?.getString("coupleId")
-                if (cid != null && cid != coupleId) {
+                if (snap == null || attachedUid != uid) return@addSnapshotListener
+                val cid = snap.getString("coupleId")
+                if (cid != coupleId) {
+                    coupleId?.let { CallManager.stopWatching() }
+                    detachCouple()
                     coupleId = cid
-                    listenToCouple(db, cid, uid)
+                    if (cid != null) listenToCouple(db, cid, uid)
                 }
             }
     }
 
     private fun listenToCouple(db: FirebaseFirestore, cid: String, uid: String) {
-        coupleRegistrations.forEach { it.remove() }
-        coupleRegistrations.clear()
+        val couple = db.collection("couples").document(cid)
+        var alertedCallId: String? = null
+        coupleRegistrations += couple.addSnapshotListener { snap, _ ->
+            val other = (snap?.get("members") as? List<*>)?.firstOrNull { it is String && it != uid } as? String
+            if (other == partnerUid) return@addSnapshotListener
+            partnerRegistration?.remove()
+            partnerName = null
+            partnerUid = other
+            partnerRegistration = other?.let { id ->
+                db.collection("users").document(id).addSnapshotListener { profile, _ ->
+                    if (partnerUid == id) partnerName = profile?.getString("displayName")?.takeIf { it.isNotBlank() }
+                }
+            }
+        }
 
-        // Ring for incoming calls even when the app is closed.
-        coupleRegistrations += db.collection("couples").document(cid)
-            .collection("call").document("current")
-            .addSnapshotListener { snap, _ ->
-                val status = snap?.getString("status")
-                val caller = snap?.getString("caller")
-                val startedMillis = snap?.getTimestamp("startedAt")?.toDate()?.time ?: 0L
-                val fresh = System.currentTimeMillis() - startedMillis < 60_000
-                if (status == "ringing" && fresh && caller != null && caller != uid &&
-                    !AppVisibility.appVisible
-                ) {
-                    Notifier.notifyIncomingCall(this, snap.getBoolean("video") ?: false)
+        coupleRegistrations += couple.collection("call").document("current")
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snap, error ->
+                if (error != null || snap == null || snap.metadata.hasPendingWrites() || snap.metadata.isFromCache) {
+                    return@addSnapshotListener
+                }
+                val signal = snap.toCallSignal()
+                if (signal?.isRinging() == true && signal.caller != uid) {
+                    if (alertedCallId != signal.id) {
+                        alertedCallId = signal.id
+                        Notifier.notifyIncomingCall(
+                            this, cid, signal.id,
+                            partnerName ?: getString(R.string.default_name_partner),
+                            signal.video, signal.ringRemainingMillis(),
+                        )
+                    }
                 } else {
-                    Notifier.cancelIncomingCall(this)
+                    alertedCallId?.let { Notifier.cancelIncomingCall(this, it) }
+                    alertedCallId = null
                 }
             }
 
@@ -117,12 +152,8 @@ class ListenerService : Service() {
                 ) {
                     NotifyState.setLastMessage(this, millis)
                     Notifier.notifyMessage(
-                        this,
-                        when {
-                            message.isPhoto -> "📷 Photo"
-                            message.isVoice -> "🎤 Voice note"
-                            else -> message.body
-                        },
+                        this, cid, partnerName ?: getString(R.string.default_name_partner),
+                        message.notificationPreview(this), millis,
                     )
                 }
             }
@@ -141,7 +172,7 @@ class ListenerService : Service() {
                         com.lovenote.app.us.PingType.valueOf(typeName).label
                     } catch (_: Exception) { "Ping" }
                     NotifyState.setLastPing(this, millis)
-                    Notifier.notifyPing(this, label)
+                    Notifier.notifyPing(this, cid, label)
                 }
             }
 
@@ -156,7 +187,7 @@ class ListenerService : Service() {
                 if (expires < System.currentTimeMillis()) return@addSnapshotListener
                 if (!AppVisibility.appVisible && millis > NotifyState.lastStoryMillis(this)) {
                     NotifyState.setLastStory(this, millis)
-                    Notifier.notifyNewStory(this)
+                    Notifier.notifyNewStory(this, cid, partnerName ?: getString(R.string.default_name_partner))
                 }
             }
     }
@@ -172,13 +203,13 @@ class ListenerService : Service() {
         )
         val open = PendingIntent.getActivity(
             this,
-            1,
+            30,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_heart)
-            .setContentTitle("OurVerse is connected ❤")
+            .setContentTitle(getString(R.string.notification_background_title))
             .setContentIntent(open)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)

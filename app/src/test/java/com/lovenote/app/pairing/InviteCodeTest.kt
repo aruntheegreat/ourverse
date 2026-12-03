@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class InviteCodeTest {
 
@@ -27,6 +28,18 @@ class InviteCodeTest {
     @Test
     fun `normalize trims and uppercases`() {
         assertEquals("AB12KX", InviteCode.normalize(" ab12kx "))
+    }
+
+    @Test
+    fun `normalization uses the same alphabet regardless of device language`() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            assertEquals("ABCJKX", InviteCode.normalize(" abcjkx "))
+            assertEquals("I", InviteCode.normalize("i"))
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test

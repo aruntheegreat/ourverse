@@ -26,23 +26,29 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lovenote.app.us.Questions
+import com.lovenote.app.R
+import kotlinx.coroutines.CancellationException
 import com.lovenote.app.vibe.VibeRepository
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -57,34 +63,54 @@ fun RitualDetailScreen(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val rituals by repository.rituals().collectAsState(initial = emptyList())
-    val logs by repository.ritualLogs(ritualId).collectAsState(initial = emptyList())
-    val ritual = rituals.firstOrNull { it.id == ritualId }
+    val rituals by remember(repository) { repository.rituals() }.collectAsStateWithLifecycle(initialValue = null)
+    val logs by remember(repository, ritualId) { repository.ritualLogs(ritualId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val ritual = rituals?.firstOrNull { it.id == ritualId }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    var completionNote by remember { mutableStateOf("") }
+    var completionNote by rememberSaveable(ritualId) { mutableStateOf("") }
     var showNoteInput by remember { mutableStateOf(false) }
 
-    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    var busy by remember(ritualId) { mutableStateOf(false) }
+    var writeFailed by remember(ritualId) { mutableStateOf(false) }
+    fun mutate(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        writeFailed = false
+        scope.launch {
+            try { action() }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { writeFailed = true }
+            finally { busy = false }
+        }
+    }
+
+    val today = Questions.dateKey()
 
     if (showDeleteConfirm) {
         AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
+            onDismissRequest = { if (!busy) showDeleteConfirm = false },
             title = { Text("Delete this ritual?") },
             text = {
-                Text("This removes it for both of you. The history will be kept.")
+                Column {
+                    Text("This permanently removes the ritual and its history for both of you.")
+                    if (writeFailed) Text(stringResource(R.string.shared_space_write_error), color = MaterialTheme.colorScheme.error)
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        scope.launch { runCatching { repository.deleteRitual(ritualId) } }
-                        showDeleteConfirm = false
-                        onBack()
+                        mutate {
+                            repository.deleteRitual(ritualId)
+                            showDeleteConfirm = false
+                            onBack()
+                        }
                     },
+                    enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) { Text("Delete") }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showDeleteConfirm = false }, enabled = !busy) { Text("Cancel") }
             },
         )
     }
@@ -108,6 +134,13 @@ fun RitualDetailScreen(
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            if (writeFailed) {
+                Text(stringResource(R.string.shared_space_write_error), color = MaterialTheme.colorScheme.error)
+            }
+            if (ritual == null && rituals == null) {
+                CircularProgressIndicator(modifier = Modifier.padding(24.dp))
+                return@Column
+            }
             if (ritual == null) {
                 Spacer(Modifier.height(40.dp))
                 Text(
@@ -161,22 +194,22 @@ fun RitualDetailScreen(
 
             // Complete button
             val alreadyDone = if (ritual.lastCompletedAtMillis != null) {
-                SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ritual.lastCompletedAtMillis)) == today
+                Questions.dateKey(ritual.lastCompletedAtMillis) == today
             } else false
 
             Button(
                 onClick = {
                     if (showNoteInput) {
-                        scope.launch {
-                            runCatching { repository.completeRitual(ritualId, completionNote.ifBlank { null }) }
+                        mutate {
+                            repository.completeRitual(ritualId, completionNote.ifBlank { null })
+                            completionNote = ""
+                            showNoteInput = false
                         }
-                        completionNote = ""
-                        showNoteInput = false
                     } else {
                         showNoteInput = true
                     }
                 },
-                enabled = !alreadyDone,
+                enabled = !alreadyDone && !busy,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
             ) {
@@ -187,6 +220,7 @@ fun RitualDetailScreen(
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = completionNote,
+                    enabled = !busy,
                     onValueChange = { completionNote = it },
                     label = { Text("Add a note (optional)") },
                     singleLine = true,
@@ -272,8 +306,9 @@ fun RitualDetailScreen(
                 )
                 Switch(
                     checked = ritual.active,
+                    enabled = !busy,
                     onCheckedChange = { active ->
-                        scope.launch { runCatching { repository.toggleRitualActive(ritualId, active) } }
+                        mutate { repository.toggleRitualActive(ritualId, active) }
                     },
                 )
             }
@@ -282,6 +317,7 @@ fun RitualDetailScreen(
 
             OutlinedButton(
                 onClick = { showDeleteConfirm = true },
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
