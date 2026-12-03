@@ -54,7 +54,8 @@ Keep the relay's credential-signing secret on the server.
 ```bash
 # Increase versionCode and choose a new versionName in app/build.gradle.kts.
 # Add release notes in app/src/main/java/com/lovenote/app/settings/Changelog.kt.
-export OURVERSE_SIGNING_KEYSTORE=/absolute/path/to/original-signing.keystore
+# Configure the original signing key as described in keystore/README.md.
+npm ci
 bash deploy-update.sh
 ```
 
@@ -73,6 +74,6 @@ install through Android. The app shows release notes after installation.
 ## One-time setup on a new machine
 
 Use JDK 17, Android SDK command-line and build tools, Python 3, and Node.js.
-Sign in to `gh` with release access and to `firebase-tools` with Hosting deploy
+Sign in to `gh` with release access and to the pinned `firebase-tools` CLI with Hosting deploy
 access. Keep the original signing keystore backed up. Its signing certificate
 must match the existing APK and its SHA-1 must be registered in Firebase.

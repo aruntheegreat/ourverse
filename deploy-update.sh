@@ -38,7 +38,7 @@ PY
 )
 read -r published_code published_url <<< "$published"
 
-./gradlew assembleRelease -x uploadCrashlyticsMappingFileRelease
+./gradlew assembleRelease -x uploadCrashlyticsMappingFileRelease "$@"
 
 apk=app/build/outputs/apk/release/app-release.apk
 badging=$("$BUILD_TOOLS/aapt" dump badging "$apk")
@@ -77,7 +77,7 @@ if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
     curl -fsSL --proto '=https' --max-time 120 "$url" -o "$tmp/uploaded.apk"
 else
     gh release create "$tag" "$tmp/$asset" --repo "$REPO" \
-        --title "OurVerse $version" --notes "OurVerse version $version"
+        --target "$(git rev-parse HEAD)" --title "OurVerse $version" --generate-notes
     curl -fsSL --proto '=https' --retry 3 --retry-all-errors --max-time 120 "$url" -o "$tmp/uploaded.apk"
 fi
 cmp -s "$apk" "$tmp/uploaded.apk" ||
@@ -89,7 +89,7 @@ cmp -s "$tmp/published.json" "$tmp/before-deploy.json" ||
 
 cp hosting/version.json "$tmp/local-version.json"
 printf '{"versionCode": %s, "versionName": "%s", "url": "%s"}\n' "$code" "$version" "$url" > hosting/version.json
-if ! npx -y firebase-tools deploy --only hosting --project "$PROJECT"; then
+if ! npx --no-install firebase-tools deploy --only hosting --project "$PROJECT"; then
     cp "$tmp/local-version.json" hosting/version.json
     fail "Hosting deploy failed. Retry with the same APK."
 fi

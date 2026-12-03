@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,6 +11,37 @@ plugins {
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
     apply(plugin = "com.google.firebase.crashlytics")
+}
+
+// Release signing. The release keystore is never committed: its credentials
+// come from keystore.properties (gitignored) or the environment. See
+// keystore/README.md. Without them a release build is refused rather than
+// quietly signed with the public debug key.
+val releaseCredentials = Properties().apply {
+    val propertiesFile = rootProject.file("keystore.properties")
+    if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
+}
+fun releaseCredential(name: String, environmentName: String): String? =
+    (releaseCredentials.getProperty(name) ?: System.getenv(environmentName))
+        ?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = releaseCredential("storeFile", "OURVERSE_STORE_FILE")
+val releaseStorePassword = releaseCredential("storePassword", "OURVERSE_STORE_PASSWORD")
+val releaseKeyAlias = releaseCredential("keyAlias", "OURVERSE_KEY_ALIAS")
+val releaseKeyPassword = releaseCredential("keyPassword", "OURVERSE_KEY_PASSWORD")
+val releaseSigningConfigured =
+    listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+        .all { it != null }
+
+if (!releaseSigningConfigured &&
+    gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+) {
+    throw GradleException(
+        "Release signing is not configured. Create a release keystore and put its " +
+            "credentials in keystore.properties (see keystore/README.md), or export " +
+            "OURVERSE_STORE_FILE, OURVERSE_STORE_PASSWORD, OURVERSE_KEY_ALIAS and " +
+            "OURVERSE_KEY_PASSWORD.",
+    )
 }
 
 android {
@@ -24,13 +57,14 @@ android {
         resValue("string", "call_turn_endpoint", providers.environmentVariable("OURVERSE_TURN_ENDPOINT").orNull.orEmpty())
     }
 
-    val releaseKeystore = providers.environmentVariable("OURVERSE_SIGNING_KEYSTORE").orNull
-    if (releaseKeystore != null) {
-        signingConfigs.create("ourverseRelease") {
-            storeFile = file(releaseKeystore)
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -43,9 +77,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = signingConfigs.getByName(
-                if (releaseKeystore != null) "ourverseRelease" else "debug",
-            )
+            // Only ever the private release key. Installed apps accept an
+            // update only if it is signed with the same key, so this is what
+            // stops a tampered download from being installed as an update.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

@@ -2,112 +2,311 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() {
-      return request.auth != null;
+    // ── Membership ─────────────────────────────────────────────────────────
+    //
+    // Who is in a couple is decided by the couple document alone — never by a
+    // user's own profile — so pointing your profile's coupleId at somebody
+    // else's couple grants nothing.
+
+    function membersOf(coupleId) {
+      return get(/databases/$(database)/documents/couples/$(coupleId))
+          .data.get('members', []);
     }
 
-    function coupleDoc(coupleId) {
-      return get(/databases/$(database)/documents/couples/$(coupleId));
-    }
-
+    // The caller is one of the two members of [coupleId].
     function isMember(coupleId) {
-      return signedIn()
-        && request.auth.uid in coupleDoc(coupleId).data.get('members', []);
+      return request.auth != null && request.auth.uid in membersOf(coupleId);
     }
 
-    function sharesCouple(uid, coupleId) {
-      let members = coupleDoc(coupleId).data.get('members', []);
-      return request.auth.uid in members && uid in members;
+    // Same, for a coupleId read out of document data, which may be missing or
+    // stale. exists() turns "no such couple" into a clean deny.
+    function isMemberOf(coupleId) {
+      return request.auth != null
+        && coupleId != null
+        && exists(/databases/$(database)/documents/couples/$(coupleId))
+        && request.auth.uid in membersOf(coupleId);
     }
+
+    // The caller's own couple, as recorded on their profile.
+    function myCoupleId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid))
+          .data.get('coupleId', null);
+    }
+
+    // True when [uid] is in the caller's couple (the caller included).
+    function inMyCouple(uid) {
+      return myCoupleId() != null
+        && request.auth.uid in membersOf(myCoupleId())
+        && uid in membersOf(myCoupleId());
+    }
+
+    function sharesProfileCouple(uid, coupleId) {
+      return isMemberOf(coupleId) && uid in membersOf(coupleId);
+    }
+
+    // ── Field invariants ───────────────────────────────────────────────────
+
+    // Per-uid maps (reactions, moods, typing, answers): on create only the
+    // caller's own key may be present…
+    function onlyMyKeys(field) {
+      return request.resource.data.get(field, {}).keys().hasOnly([request.auth.uid]);
+    }
+
+    // …and on update only the caller's own key may change.
+    function onlyMyKeyChanged(field) {
+      return request.resource.data.get(field, {})
+          .diff(resource.data.get(field, {}))
+          .affectedKeys().hasOnly([request.auth.uid]);
+    }
+
+    // Moods, typing and daily answers are written by replacing the whole map
+    // with just the caller's key, which drops the partner's entry. For those
+    // maps either shape is accepted — but the partner's key can never be
+    // given a new value.
+    function onlyMyKeysOrChanged(field) {
+      return onlyMyKeys(field) || onlyMyKeyChanged(field);
+    }
+
+    // Documents that record who sent or made them can only be created by that
+    // person…
+    function authorIsMe(data) {
+      return (data.get('senderUid', null) == null || data.senderUid == request.auth.uid)
+        && (data.get('createdBy', null) == null || data.createdBy == request.auth.uid)
+        && (data.get('sharedBy', null) == null || data.sharedBy == request.auth.uid)
+        && (data.get('completedBy', null) == null || data.completedBy == request.auth.uid);
+    }
+
+    // …and can never be re-attributed afterwards.
+    function authorUnchanged() {
+      return request.resource.data.get('senderUid', null) == resource.data.get('senderUid', null)
+        && request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null)
+        && request.resource.data.get('sharedBy', null) == resource.data.get('sharedBy', null)
+        && request.resource.data.get('completedBy', null) == resource.data.get('completedBy', null);
+    }
+
+    // Collections with their own, stricter rules. Firestore rules are
+    // additive, so the general blocks at the bottom of the couple must not
+    // grant anything here.
+    function isGuarded(collection) {
+      return collection in ['messages', 'daily', 'quiz', 'state', 'roulette'];
+    }
+
+    // ── Profiles ───────────────────────────────────────────────────────────
 
     match /users/{uid} {
-      // Profile links are client-written. Check both users against the couple.
-      allow read: if signedIn() && (
+      // Readable by yourself and by the partner you are actually paired with.
+      // Checked in both directions so a profile still loads when one side's
+      // coupleId is stale.
+      allow get: if request.auth != null && (
         request.auth.uid == uid
-        || (
-          resource.data.get('coupleId', null) is string
-          && sharesCouple(uid, resource.data.coupleId)
-        )
+        || sharesProfileCouple(uid, resource.data.get('coupleId', null))
+        || inMyCouple(uid)
       );
-      allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(
-          ['displayName', 'photoUrl', 'coupleId', 'lastActiveAt'],
-        );
-      allow delete: if signedIn() && request.auth.uid == uid;
+
+      // Your own profile only, and only the fields the app uses: a profile is
+      // not a place to stash arbitrary data. Existing extra fields may stay —
+      // only the keys this write touches are checked.
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys()
+            .hasOnly(['displayName', 'photoUrl', 'coupleId', 'lastActiveAt']);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['displayName', 'photoUrl', 'coupleId', 'lastActiveAt']);
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Invite-code lookup: get-only (no listing), so codes can't be enumerated.
+    // ── Invite codes ───────────────────────────────────────────────────────
+
     match /invites/{code} {
-      allow get: if signedIn();
-      allow create: if signedIn()
+      // get-only: codes cannot be enumerated with a query.
+      allow get: if request.auth != null;
+
+      // An invite always points at a couple its creator belongs to.
+      allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['coupleId', 'createdBy'])
-        && request.resource.data.createdBy == request.auth.uid
-        && coupleDoc(request.resource.data.coupleId).data.get('inviteCode', null) == code
-        && request.auth.uid in coupleDoc(request.resource.data.coupleId).data.get('members', []);
-      // The creator may remove an unused invite; a member may remove it after
-      // the partner has joined. Nobody else can touch it.
-      allow delete: if signedIn() && (
-        resource.data.get('createdBy', '') == request.auth.uid
-        || isMember(resource.data.get('coupleId', ''))
+        && request.resource.data.get('createdBy', null) == request.auth.uid
+        && isMemberOf(request.resource.data.get('coupleId', null));
+
+      // Burned by the inviter, or by either member once the partner joined.
+      // A stranger who guesses a code cannot silently break a pending pairing.
+      allow delete: if request.auth != null && (
+        resource.data.get('createdBy', null) == request.auth.uid
+        || isMemberOf(resource.data.get('coupleId', null))
       );
     }
+
+    // ── Couples ────────────────────────────────────────────────────────────
 
     match /couples/{coupleId} {
-      // Members only — except a still-forming couple, which the invited
-      // partner (who got the id from the invite doc) must be able to read.
-      allow get: if signedIn() && (
+      // Members only — except a couple still waiting for its second member,
+      // which the invited partner (who got the id from the invite) must be
+      // able to read in order to join. This block governs the couple document
+      // itself and nothing below it.
+      allow get: if request.auth != null && (
         request.auth.uid in resource.data.get('members', [])
         || resource.data.get('members', []).size() < 2
       );
-      allow list: if signedIn()
-        && request.auth.uid in resource.data.get('members', []);
+      // Never listable.
+      allow list: if false;
 
       // Creating a couple: you are its only member.
-      allow create: if signedIn()
-        && request.resource.data.members is list
+      allow create: if request.auth != null
         && request.resource.data.members.size() == 1
-        && request.resource.data.members[0] == request.auth.uid
-        && request.resource.data.keys().hasOnly(
-          ['members', 'inviteCode', 'createdAt', 'anniversaryMillis'],
-        );
+        && request.resource.data.members[0] == request.auth.uid;
 
-      // Account deletion: a member may delete the couple and its data.
-      allow delete: if signedIn() && request.auth.uid in resource.data.get('members', []);
+      // Account deletion dissolves the couple.
+      allow delete: if request.auth != null
+        && request.auth.uid in resource.data.get('members', []);
 
-      // Updates: an existing member may only touch non-membership fields;
-      // joining an incomplete couple may append exactly yourself as member 2.
-      allow update: if signedIn() && (
+      allow update: if request.auth != null && (
+        // A member may edit the couple but never its membership: otherwise one
+        // partner could add a third uid and hand them every message, photo and
+        // voice note.
         (
           request.auth.uid in resource.data.get('members', [])
-          && request.resource.data.members == resource.data.get('members', [])
-          && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['members', 'anniversaryMillis'])
+          && request.resource.data.members == resource.data.members
         )
+        // The only membership change is the second partner joining.
         || (
           resource.data.get('members', []).size() == 1
-          && !(request.auth.uid in resource.data.members)
+          && !(request.auth.uid in resource.data.get('members', []))
           && request.resource.data.members.size() == 2
           && request.resource.data.members[0] == resource.data.members[0]
           && request.resource.data.members[1] == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
         )
       );
 
+      // ── Chat ────────────────────────────────────────────────────────────
+
       match /messages/{messageId} {
-        allow read, delete: if isMember(coupleId);
+        allow read: if isMember(coupleId);
+
+        // Nobody may post a message as their partner.
         allow create: if isMember(coupleId)
-          && request.resource.data.senderUid == request.auth.uid
-          && request.resource.data.get('body', '') is string;
+          && request.resource.data.get('senderUid', null) == request.auth.uid;
+
+        // Fields are read with get() so that messages written by older
+        // versions, which lack senderUid or once, can still be updated.
         allow update: if isMember(coupleId)
-          && request.resource.data.get('senderUid', '') == resource.data.get('senderUid', '')
-          && request.resource.data.get('body', '') is string;
+          && request.resource.data.get('senderUid', null) == resource.data.get('senderUid', null)
+          && (
+            // The sender may edit the text of their own text message. Photos
+            // and voice notes are excluded, so a view-once photo cannot be
+            // swapped for another one after the partner has seen it.
+            (
+              resource.data.get('senderUid', null) == request.auth.uid
+              && resource.data.get('type', null) == 'text'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['body', 'editedAt'])
+            )
+            // Read receipts, plus reactions — but only your own reaction slot.
+            || (
+              request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['seenAt', 'reactions'])
+              && onlyMyKeyChanged('reactions')
+            )
+            // A view-once photo is burnt exactly once: body cleared, nothing
+            // else touched.
+            || (
+              resource.data.get('once', false) == true
+              && request.resource.data.get('body', null) == ''
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['body'])
+            )
+          );
+
+        // The app only offers "delete for everyone" on your own messages
+        // ("delete for me" is local to the phone), but the rules cannot make
+        // that a hard limit: either member may delete the couple document
+        // itself (account deletion), which erases every message anyway, and
+        // account deletion has to be able to clear the partner's messages.
+        allow delete: if isMember(coupleId);
       }
 
-      // Match descendants only so subcollection access cannot override the
-      // membership rules on the couple document.
-      match /{collection}/{id}/{descendants=**} {
+      // ── Daily question and quiz ─────────────────────────────────────────
+      //
+      // Answers are keyed by uid: you can only write your own side of the
+      // reveal, so nobody can answer on their partner's behalf.
+
+      match /daily/{dateKey} {
         allow read: if isMember(coupleId);
-        allow write: if collection != 'messages' && isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.keys().hasOnly(['answers'])
+          && onlyMyKeys('answers');
+        allow update: if isMember(coupleId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers'])
+          && onlyMyKeysOrChanged('answers');
+        allow delete: if isMember(coupleId);
+      }
+
+      match /quiz/{dateKey} {
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && request.resource.data.keys().hasOnly([request.auth.uid]);
+        allow update: if isMember(coupleId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly([request.auth.uid]);
+        allow delete: if isMember(coupleId);
+      }
+
+      // ── Shared state ────────────────────────────────────────────────────
+      //
+      // Moods, typing, anniversary, countdown and colour. Moods and typing are
+      // per-uid maps: nobody may write the partner's side.
+
+      match /state/{stateId} {
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && onlyMyKeys('moods')
+          && onlyMyKeys('typing');
+        allow update: if isMember(coupleId)
+          && onlyMyKeysOrChanged('moods')
+          && onlyMyKeysOrChanged('typing');
+        allow delete: if isMember(coupleId);
+      }
+
+      // Roulette: the used-question list is shared, answers are per-uid.
+      match /roulette/{stateId} {
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId) && onlyMyKeys('answers');
+        allow update: if isMember(coupleId) && onlyMyKeysOrChanged('answers');
+        allow delete: if isMember(coupleId);
+      }
+
+      // ── Everything else ─────────────────────────────────────────────────
+      //
+      // Pings, stories, memories, todos, events, time capsules, voice letters,
+      // rituals and their logs, soundtrack, call signalling and notes are
+      // private to the two members. Anything that carries a sender/author uid
+      // must be created by that person and can never be re-attributed;
+      // reaction maps are per-uid.
+      //
+      // The wildcards below are single-segment ones, which bind strings, so
+      // these two blocks cover documents exactly one and two levels below the
+      // couple — and nothing deeper is reachable at all. (A recursive
+      // {name=**} wildcard binds a path, not a string, and a rule written at
+      // the couple level does not apply to its sub-collections anyway.)
+
+      match /{collection}/{docId} {
+        allow read: if isMember(coupleId) && !isGuarded(collection);
+        allow create: if isMember(coupleId) && !isGuarded(collection)
+          && authorIsMe(request.resource.data)
+          && onlyMyKeys('reactions');
+        allow update: if isMember(coupleId) && !isGuarded(collection)
+          && authorUnchanged()
+          && onlyMyKeyChanged('reactions');
+        allow delete: if isMember(coupleId) && !isGuarded(collection);
+      }
+
+      match /{collection}/{docId}/{subCollection}/{subDocId} {
+        allow read: if isMember(coupleId);
+        allow create: if isMember(coupleId)
+          && authorIsMe(request.resource.data)
+          && onlyMyKeys('reactions');
+        allow update: if isMember(coupleId)
+          && authorUnchanged()
+          && onlyMyKeyChanged('reactions');
+        allow delete: if isMember(coupleId);
       }
     }
   }

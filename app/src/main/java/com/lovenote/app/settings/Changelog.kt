@@ -4,9 +4,12 @@ package com.lovenote.app.settings
 object Changelog {
     private val NOTES = mapOf(
         57L to listOf(
-            "OurVerse checks for updates when you open or return to the app, even before you sign in.",
-            "Settings shows available downloads and lets you reopen the release notes.",
-            "After installing an update, you’ll see what changed on your next launch.",
+            "Voice and video calls have a redesigned screen, a connection timer, and clearer mute, speaker, camera, and screen-share controls. Update both phones for calls.",
+            "Answer or decline calls from Android notifications. Chat alerts show recent messages, and story and ping alerts open the right screen.",
+            "Call controls and voice recording now give haptic feedback using your Android settings.",
+            "Chat keeps your drafts when sending fails and makes it easier to scroll back through older messages.",
+            "Pairing handles connection errors without clearing your saved link. Daily answers, rituals, and time capsules give clearer saving and error feedback.",
+            "OurVerse checks for updates when you open or return to the app. Go to Settings → App update to check manually or reopen What’s new.",
         ),
         56L to listOf(
             "Photo stories and shared audio are easier to use.",

@@ -10,9 +10,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.CollectionReference
 import kotlinx.coroutines.tasks.await
 
 class AuthRepository(
@@ -46,15 +46,16 @@ class AuthRepository(
 
     /**
      * Permanently deletes the account: all shared couple data (messages,
-     * notes, answers, events), the pairing, the user profile, local caches,
+     * notes, answers, events, …), the pairing, the user profile, local caches,
      * and finally the Firebase sign-in itself.
+     *
+     * Nothing is erased until a fresh sign-in has succeeded, so a cancelled
+     * or failed re-authentication cannot leave the account without its data.
      */
     suspend fun deleteAccount(activityContext: Context) {
         val user = auth.currentUser ?: return
         val uid = user.uid
 
-        // Resolve recent-login requirements before any shared data is erased.
-        // Cancelling the account picker must leave the couple untouched.
         reauthenticate(activityContext, user)
 
         val coupleId = db.collection("users").document(uid)
@@ -65,17 +66,18 @@ class AuthRepository(
             coupleRef.get().await().getString("inviteCode")?.let { code ->
                 runCatching { db.collection("invites").document(code).delete().await() }
             }
-            // Nested collections survive deleting their parent document.
-            // Call signaling uses a fixed parent, even if it is already gone.
-            for (name in listOf("callerCandidates", "calleeCandidates")) {
-                deleteCollection(coupleRef.collection("call").document("current").collection(name))
+            // Everything below the couple goes first: the security rules only
+            // let a member touch couple data while the couple document exists.
+            // If any collection fails, the exception stops the deletion before
+            // the couple document is removed, so the user can simply retry.
+            // The fixed call document can be absent while its ICE subcollections still exist.
+            val call = coupleRef.collection("call").document("current")
+            for (child in NESTED_COLLECTIONS.getValue("call")) {
+                deleteCollection(call.collection(child), emptyList())
             }
-            deleteCollection(coupleRef.collection("rituals"), childCollections = listOf("logs"))
-            for (sub in listOf(
-                "messages", "notes", "daily", "events", "todos", "memories", "state", "call",
-                "stories", "soundtrack", "voiceLetters", "pings", "timeCapsules",
-            )) {
-                deleteCollection(coupleRef.collection(sub))
+            for (sub in COUPLE_COLLECTIONS) {
+                val children = if (sub == "call") emptyList() else NESTED_COLLECTIONS[sub].orEmpty()
+                deleteCollection(coupleRef.collection(sub), children)
             }
             coupleRef.delete().await()
         }
@@ -100,18 +102,18 @@ class AuthRepository(
         }
     }
 
-    private suspend fun deleteCollection(
-        collection: CollectionReference,
-        childCollections: List<String> = emptyList(),
-    ) {
+    /** Deletes every document in [collection], and its [nested] sub-collections. */
+    private suspend fun deleteCollection(collection: CollectionReference, nested: List<String>) {
         while (true) {
-            val page = collection.limit(200).get().await()
-            if (page.isEmpty) return
-            for (document in page.documents) {
-                for (child in childCollections) deleteCollection(document.reference.collection(child))
-            }
+            val page = collection.limit(DELETE_PAGE_SIZE).get().await()
+            if (page.isEmpty) break
             val batch = db.batch()
-            page.documents.forEach { batch.delete(it.reference) }
+            page.documents.forEach { document ->
+                for (child in nested) {
+                    deleteCollection(document.reference.collection(child), emptyList())
+                }
+                batch.delete(document.reference)
+            }
             batch.commit().await()
         }
     }
@@ -138,5 +140,31 @@ class AuthRepository(
         )
         require(resId != 0) { "Firebase is not configured yet (google-services.json missing)" }
         return context.getString(resId)
+    }
+
+    private companion object {
+        const val DELETE_PAGE_SIZE = 200L
+
+        /**
+         * Every collection below a couple document. Account deletion has to
+         * cover all of them, otherwise the leftovers stay in Firestore forever
+         * (the rules keep them private to the couple, which no longer exists).
+         * scripts/check_couple_collections.py fails the build if the app or the
+         * web client writes to a collection that is missing here.
+         *
+         * "quiz" and "roulette" are no longer written by the app, but accounts
+         * created before the games were removed may still hold those documents.
+         */
+        val COUPLE_COLLECTIONS = listOf(
+            "messages", "notes", "daily", "quiz", "events", "todos", "memories", "state",
+            "call", "roulette", "pings", "timeCapsules", "soundtrack", "voiceLetters",
+            "stories", "rituals",
+        )
+
+        /** Sub-collections of the documents in a couple collection. */
+        val NESTED_COLLECTIONS = mapOf(
+            "rituals" to listOf("logs"),
+            "call" to listOf("callerCandidates", "calleeCandidates"),
+        )
     }
 }

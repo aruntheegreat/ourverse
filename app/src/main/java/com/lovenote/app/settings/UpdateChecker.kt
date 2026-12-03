@@ -15,6 +15,12 @@ object UpdateChecker {
     private const val VERSION_URL = "https://ourverse-98c44.web.app/version.json"
     private const val TIMEOUT_MILLIS = 10_000
 
+    // Updates are only ever offered from the project's GitHub releases, so a
+    // tampered version.json cannot send users to an arbitrary download site.
+    // Android then checks that the downloaded APK is signed with the same key
+    // as the installed app before it installs it.
+    private const val DOWNLOAD_PREFIX = "https://github.com/"
+
     data class UpdateInfo(
         val versionCode: Long,
         val versionName: String,
