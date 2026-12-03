@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="OurVerse">
+  <defs>
+    <linearGradient id="bg" x1="21" y1="20" x2="87" y2="91" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffe2cb"/><stop offset=".52" stop-color="#efb8c8"/><stop offset="1" stop-color="#b49dd0"/>
+    </linearGradient>
+    <linearGradient id="heart" x1="39" y1="36" x2="65" y2="73" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4c344b"/><stop offset=".52" stop-color="#2a202f"/><stop offset="1" stop-color="#18141f"/>
+    </linearGradient>
+    <clipPath id="circle"><circle cx="54" cy="54" r="54"/></clipPath>
+  </defs>
+  <g clip-path="url(#circle)">
+    <path fill="url(#bg)" d="M0 0h108v108H0z"/>
+    <path fill="url(#heart)" d="M54 76C49 72 30 60 30 47c0-8 5-13 12-13 5 0 9 3 12 7 3-4 7-7 12-7 7 0 12 5 12 13 0 12-15 23-24 29Z"/>
+    <path fill="#bd96ac" d="M34 47c0-6 4-10 9-9 1 0 2 .5 2 1-5 0-8 3-9.5 8.5-.5 1.5-1.5 1.5-1.5-.5Z"/>
+  </g>
+</svg>

@@ -12,8 +12,8 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ourverse-98c44.web.app/">
   <meta property="og:site_name" content="OurVerse">
-  <meta property="og:image" content="https://ourverse-98c44.web.app/app/icon-512.png">
-  <link rel="icon" href="/app/icon-192.png" type="image/png">
+  <meta property="og:image" content="https://ourverse-98c44.web.app/ourverse-logo.svg">
+  <link rel="icon" href="/ourverse-logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
   <title>OurVerse — A little closer, every day</title>
   <script type="application/ld+json">
@@ -31,9 +31,10 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="scroll-progress" aria-hidden="true"><span></span></div>
 <div class="wrap">
   <header class="site-header">
-    <a class="brand" href="/"><img src="/app/icon-192.png" width="32" height="32" alt="">ourverse</a>
+    <a class="brand" href="/"><img src="/ourverse-logo.svg" width="38" height="38" alt="">ourverse</a>
     <nav aria-label="Main navigation">
       <a href="#calls">Calls</a>
       <a href="#moments">Features</a>
@@ -164,11 +165,29 @@
   </main>
 
   <footer>
-    <a class="brand" href="/"><img src="/app/icon-192.png" width="32" height="32" alt="">ourverse</a>
+    <a class="brand" href="/"><img src="/ourverse-logo.svg" width="38" height="38" alt="">ourverse</a>
     <a href="#platforms">Get OurVerse</a>
   </footer>
 </div>
 <script>
+  const progress = document.querySelector('.scroll-progress span');
+  const updateProgress = () => {
+    const available = document.documentElement.scrollHeight - innerHeight;
+    progress.style.transform = `scaleX(${available > 0 ? scrollY / available : 0})`;
+  };
+  addEventListener('scroll', updateProgress, { passive: true });
+  addEventListener('resize', updateProgress);
+  updateProgress();
+
+  const reveal = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('visible');
+      reveal.unobserve(entry.target);
+    });
+  }, { threshold: 0.12 });
+  document.querySelectorAll('section, .call-preview').forEach(item => reveal.observe(item));
+
   // Match the Android updater while retaining a direct download if the manifest is unavailable.
   fetch('/version.json', { cache: 'no-cache' }).then(response => {
     if (!response.ok) throw new Error('Release unavailable');

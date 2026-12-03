@@ -77,6 +77,25 @@ main:focus { outline: none; }
 
 .brand img { border-radius: 9px; }
 .brand:hover { color: var(--text); }
+.brand img { transition: transform 220ms ease; }
+.brand:hover img { transform: rotate(-8deg) scale(1.06); }
+
+.scroll-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
+  height: 3px;
+  background: transparent;
+}
+
+.scroll-progress span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #f9b7ca, #c5a5dc);
+  transform: scaleX(0);
+  transform-origin: left;
+}
 
 nav {
   display: flex;
@@ -250,6 +269,14 @@ section {
   scroll-margin-block-start: 12px;
 }
 
+section, .call-preview {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 500ms ease, transform 500ms ease;
+}
+
+section.visible, .call-preview.visible { opacity: 1; transform: translateY(0); }
+
 .grid, .steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -329,5 +356,6 @@ footer { border-top: 1px solid var(--line); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { transition-duration: 0.01ms !important; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  section, .call-preview { opacity: 1; transform: none; }
 }
