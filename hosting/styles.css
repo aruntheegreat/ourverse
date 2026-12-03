@@ -121,7 +121,7 @@ nav a:hover, footer > a:last-child:hover {
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: clamp(28px, 6vw, 74px);
   padding-block: clamp(42px, 7vw, 96px);
 }
