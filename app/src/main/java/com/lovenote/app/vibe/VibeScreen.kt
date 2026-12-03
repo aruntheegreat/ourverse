@@ -97,6 +97,17 @@ fun VibeScreen(
         }
     }
     val songs by remember(repository) { repository.songs() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var day by remember { mutableStateOf(java.time.LocalDate.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            day = java.time.LocalDate.now()
+            val midnight = day.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            kotlinx.coroutines.delay((midnight - System.currentTimeMillis()).coerceAtLeast(1L))
+        }
+    }
+    val dailyPick = remember(songs, day) {
+        songs.filter { youtubeId(it.uri) != null }.maxByOrNull { java.util.UUID.nameUUIDFromBytes((day.toString() + it.id).toByteArray()).toString() }
+    }
     val rituals by remember(repository) { repository.rituals() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val partner by remember(repository) { repository.partnerProfile() }.collectAsStateWithLifecycle(initialValue = null)
     var showShareSheet by remember { mutableStateOf(false) }
@@ -153,6 +164,54 @@ fun VibeScreen(
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
+    }
+
+    val invite by remember(repository) { repository.listeningInvite() }.collectAsStateWithLifecycle(initialValue = null)
+    var sessionId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var localSong by remember { mutableStateOf<SharedSong?>(null) }
+    val current = invite
+    val active = current?.takeIf { it.id == sessionId }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(current?.id, current?.created) {
+        now = System.currentTimeMillis()
+        if (current != null) {
+            kotlinx.coroutines.delay((current.created + 300_001L - now).coerceAtLeast(1L))
+            now = System.currentTimeMillis()
+        }
+    }
+    if (current != null && current.pending && now <= current.created + 300_000L && current.sender != repository.myUid) {
+        fun respond(accept: Boolean) {
+            scope.launch {
+                runCatching { repository.answerInvite(current.id, accept) }.onSuccess {
+                    if (accept) {
+                        playingSong = null
+                        localSong = null
+                        sessionId = current.id
+                    }
+                }.onFailure { snackbar.showSnackbar("Invitation unavailable. Try again.") }
+            }
+        }
+        AlertDialog(onDismissRequest = { respond(false) }, title = { Text("Listen together?") },
+            text = { Text("Your partner invited you to listen to ${current.title}.") },
+            confirmButton = { TextButton(onClick = { respond(true) }) { Text("Join") } },
+            dismissButton = { TextButton(onClick = { respond(false) }) { Text("Decline") } })
+    }
+    val video = localSong?.let { youtubeId(it.uri) } ?: active?.video
+    if (video != null) {
+        MusicPlayer(video, localSong?.title ?: active?.title.orEmpty(),
+            active, active?.sender == repository.myUid,
+            when {
+                active?.status == "accepted" -> "Listening together"
+                active?.pending == true && now <= active.created + 300_000L -> "Invitation sent"
+                else -> "Listening solo"
+            }, publish = { position, running ->
+                if (active != null) runCatching { repository.syncPlayback(active.id, position, running) }
+            }) {
+            val closing = sessionId
+            localSong = null
+            sessionId = null
+            if (closing != null) scope.launch { runCatching { repository.closeInvite(closing) } }
+        }
     }
 
     if (showShareSheet) {
@@ -230,14 +289,26 @@ fun VibeScreen(
                         )
                     }
                 } else {
-                    items(songs.take(5)) { song ->
+                    val ordered = listOfNotNull(dailyPick) + songs.filter { it.id != dailyPick?.id }
+                    items(ordered, key = { it.id }) { song ->
+                        if (song.id == dailyPick?.id) Text("Today’s song for two", style = MaterialTheme.typography.labelLarge)
                         SongCard(
                             song = song,
                             isMine = song.sharedBy == repository.myUid,
                             partnerName = partner?.name,
                             isNowPlaying = playingSong?.id == song.id,
                             onPlay = {
-                                if (song.audioUrl != null) {
+                                if (youtubeId(song.uri) != null) {
+                                    playingSong = null
+                                    localSong = song
+                                    val id = java.util.UUID.randomUUID().toString()
+                                    sessionId = id
+                                    scope.launch {
+                                        runCatching { repository.inviteToListen(song, id) }.onFailure {
+                                            snackbar.showSnackbar("Could not send the listening invitation.")
+                                        }
+                                    }
+                                } else if (song.audioUrl != null) {
                                     if (playingSong?.id == song.id) {
                                         if (isPlaying) player.pause() else player.play()
                                     } else {
@@ -262,16 +333,7 @@ fun VibeScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                     }
-                    if (songs.size > 5) {
-                        item {
-                            Text(
-                                text = "+ ${songs.size - 5} more songs",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                            )
-                        }
-                    }
+
                 }
 
                 item {

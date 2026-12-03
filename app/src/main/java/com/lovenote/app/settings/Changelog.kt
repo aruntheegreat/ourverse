@@ -3,6 +3,10 @@ package com.lovenote.app.settings
 /** Release notes shown in the "What's new" dialog after each update. */
 object Changelog {
     private val NOTES = mapOf(
+        58L to listOf(
+            "Share a YouTube Music track in Vibe and play it inside OurVerse.",
+            "Invite your partner to listen together. They can join or decline. Update both phones to use shared playback.",
+        ),
         57L to listOf(
             "Voice and video calls have a redesigned screen, a connection timer, and clearer mute, speaker, camera, and screen-share controls. Update both phones for calls.",
             "Answer or decline calls from Android notifications. Chat alerts show recent messages, and story and ping alerts open the right screen.",

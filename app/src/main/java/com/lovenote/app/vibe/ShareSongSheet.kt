@@ -195,7 +195,7 @@ fun ShareSongSheet(
                     onClick = {
                         val title = fetchedTitle ?: manualTitle.ifBlank { "Unknown" }
                         val artist = fetchedArtist ?: "Unknown"
-                        onShare(uriInput.trim(), "spotify", title, artist, fetchedAlbumArt, audioLink.trim().ifBlank { null })
+                        onShare(uriInput.trim(), if (youtubeId(uriInput.trim()) != null) "youtube" else "spotify", title, artist, fetchedAlbumArt, audioLink.trim().ifBlank { null })
                     },
                     enabled = uriInput.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
@@ -258,7 +258,8 @@ fun ShareSongSheet(
 private fun fetchTrackMetadata(uri: String): Triple<String, String, String?>? {
     val trackId = extractTrackId(uri) ?: return null
     return try {
-        val oembedUrl = "https://open.spotify.com/oembed?url=spotify:track:$trackId"
+        val oembedUrl = if (youtubeId(uri) != null) "https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=$trackId"
+        else "https://open.spotify.com/oembed?url=spotify:track:$trackId"
         val conn = URL(oembedUrl).openConnection() as HttpURLConnection
         conn.connectTimeout = 5000
         conn.readTimeout = 5000
@@ -277,7 +278,5 @@ private fun fetchTrackMetadata(uri: String): Triple<String, String, String?>? {
 
 internal fun extractTrackId(uri: String): String? {
     val spotifyPattern = Regex("""(?:spotify:track:|https?://open\.spotify\.com/track/)([a-zA-Z0-9]+)""")
-    val youtubePattern = Regex("""(?:https?://(?:www\.)?youtu\.be/|https?://(?:www\.)?youtube\.com/watch\?v=)([a-zA-Z0-9_-]+)""")
-    return spotifyPattern.find(uri)?.groupValues?.get(1)
-        ?: youtubePattern.find(uri)?.groupValues?.get(1)
+    return youtubeId(uri) ?: spotifyPattern.find(uri)?.groupValues?.get(1)
 }

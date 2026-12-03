@@ -64,6 +64,41 @@ class VibeRepository(
 
     private val coupleRef get() = db.collection("couples").document(coupleId)
 
+    private val listening get() = coupleRef.collection("state").document("listening")
+
+    fun listeningInvite() = listening.snapshots().map { it.toListeningInvite() }.fallbackTo(null)
+
+    suspend fun inviteToListen(song: SharedSong, id: String) {
+        val video = youtubeId(song.uri) ?: return
+        listening.set(mapOf("id" to id, "sender" to myUid, "video" to video,
+            "title" to song.title, "status" to "pending", "created" to FieldValue.serverTimestamp())).await()
+    }
+
+    suspend fun answerInvite(id: String, accept: Boolean) {
+        db.runTransaction { tx ->
+            val current = tx.get(listening).toListeningInvite()
+            check(current != null && current.id == id && current.pending && current.sender != myUid)
+            tx.update(listening, mapOf("status" to if (accept) "accepted" else "declined",
+                "answered" to FieldValue.serverTimestamp()))
+        }.await()
+    }
+
+    suspend fun syncPlayback(id: String, position: Double, running: Boolean) {
+        db.runTransaction { tx ->
+            val current = tx.get(listening).toListeningInvite()
+            if (current?.id == id && current.sender == myUid && current.status == "accepted") {
+                tx.update(listening, mapOf("position" to position, "running" to running,
+                    "changed" to FieldValue.serverTimestamp()))
+            }
+        }.await()
+    }
+
+    suspend fun closeInvite(id: String) {
+        db.runTransaction { tx ->
+            if (tx.get(listening).getString("id") == id) tx.delete(listening)
+        }.await()
+    }
+
     // ── Soundtrack ──
 
     suspend fun shareSong(

@@ -31,6 +31,7 @@ internal data class NotificationRoute(
         const val CHAT = "chat"
         const val STORY = "story"
         const val US = "us"
+        const val MUSIC = "music"
         const val PING = "ping"
         const val CALL = "call"
         const val ANSWER = "answer"

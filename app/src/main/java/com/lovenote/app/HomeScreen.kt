@@ -171,6 +171,7 @@ internal fun Home(
         when (route.destination) {
             NotificationRoute.CHAT -> navigate(HomeScreen.CHAT)
             NotificationRoute.STORY -> navigate(HomeScreen.STORY)
+            NotificationRoute.MUSIC -> navigate(HomeScreen.VIBE)
             NotificationRoute.PING -> navigate(HomeScreen.PING)
             NotificationRoute.US -> navigate(HomeScreen.US)
             NotificationRoute.ANSWER -> {

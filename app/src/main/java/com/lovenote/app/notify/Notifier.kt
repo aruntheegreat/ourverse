@@ -148,6 +148,9 @@ internal object Notifier {
         manager.cancel(MESSAGE_ID)
     }
 
+    fun notifyMusic(context: Context, coupleId: String, title: String) =
+        notify(context, CHANNEL_PINGS, 9, R.string.music_invite, title, NotificationRoute(NotificationRoute.MUSIC, coupleId))
+
     fun notifyPing(context: Context, coupleId: String, label: String) =
         notify(context, CHANNEL_PINGS, PING_ID, R.string.notification_ping_title, label, NotificationRoute(NotificationRoute.PING, coupleId))
 

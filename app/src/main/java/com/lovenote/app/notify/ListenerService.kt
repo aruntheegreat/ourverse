@@ -1,5 +1,6 @@
 package com.lovenote.app.notify
 
+import com.lovenote.app.vibe.toListeningInvite
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -106,6 +107,14 @@ class ListenerService : Service() {
 
     private fun listenToCouple(db: FirebaseFirestore, cid: String, uid: String) {
         val couple = db.collection("couples").document(cid)
+        var lastMusicInvite: String? = null
+        coupleRegistrations += couple.collection("state").document("listening").addSnapshotListener { snap, _ ->
+            val invite = snap?.toListeningInvite() ?: return@addSnapshotListener
+            if (invite.id != lastMusicInvite && invite.pending && invite.sender != uid) {
+                lastMusicInvite = invite.id
+                Notifier.notifyMusic(this, cid, invite.title)
+            }
+        }
         var alertedCallId: String? = null
         coupleRegistrations += couple.addSnapshotListener { snap, _ ->
             val other = (snap?.get("members") as? List<*>)?.firstOrNull { it is String && it != uid } as? String

@@ -327,8 +327,8 @@
     <string name="share_song_title">Share a song</string>
     <string name="share_paste_link">Paste link</string>
     <string name="share_enter_manually">Enter manually</string>
-    <string name="share_link_label">Spotify / YouTube link</string>
-    <string name="share_link_placeholder">https://open.spotify.com/track/...</string>
+    <string name="share_link_label">YouTube Music, YouTube or Spotify link</string>
+    <string name="share_link_placeholder">https://music.youtube.com/watch?v=…</string>
     <string name="share_fetching">Fetching song details...</string>
     <string name="share_fetch_error">Couldn\'t find that song. Add it manually.</string>
     <string name="share_fetch_details">Fetch details</string>
@@ -465,4 +465,5 @@
     <string name="chat_voice_draft">Voice note kept. Try sending again.</string>
     <string name="song_playback_failed">Couldn’t play this song. Check the audio link and your connection.</string>
     <string name="chat_camera_failed">Couldn’t open the camera. Try choosing a photo from your gallery.</string>
+    <string name="music_invite">Your partner invited you to listen</string>
 </resources>
