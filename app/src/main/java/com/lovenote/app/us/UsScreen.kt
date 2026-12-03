@@ -76,7 +76,7 @@ fun UsScreen(
     var showAddEvent by remember { mutableStateOf(false) }
     var memoryLane by remember { mutableStateOf<Memory?>(null) }
     LaunchedEffect(Unit) {
-        memoryLane = repository.randomMemoryForToday()
+        memoryLane = runCatching { repository.randomMemoryForToday() }.getOrNull()
     }
     val context = LocalContext.current
     val voiceLetters by repository.voiceLetters().collectAsState(initial = emptyList())
@@ -184,7 +184,7 @@ fun UsScreen(
                             )
                             .background(Color(opt.primary), CircleShape)
                             .clickable {
-                                scope.launch { repository.setCoupleColor(opt.name) }
+                                scope.launch { runCatching { repository.setCoupleColor(opt.name) } }
                             },
                     )
                 }
@@ -376,7 +376,7 @@ fun UsScreen(
                 countdownTick = countdownTick,
                 showPicker = showCountdownPicker,
                 pickerTitle = countdownTitle,
-                onClearCountdown = { scope.launch { repository.clearCountdown() } },
+                onClearCountdown = { scope.launch { runCatching { repository.clearCountdown() } } },
                 onShowPicker = { countdownTitle = ""; showCountdownPicker = true },
                 onDismissPicker = { showCountdownPicker = false },
                 onPickerTitleChange = { countdownTitle = it },

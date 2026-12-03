@@ -31,8 +31,12 @@ cat > hosting/version.json <<EOF
 {"versionCode": $VC, "versionName": "$VN", "url": "$APK_URL"}
 EOF
 
-npx -y firebase-tools deploy --only hosting --project ourverse-98c44
+# Security rules and indexes are deployed separately: deploy-rules.sh
+
+# Pinned by package.json / package-lock.json (`npm ci` installs it).
+npx --no-install firebase-tools deploy --only hosting --project ourverse-98c44
 echo
 echo "Published version $VN (code $VC)"
 echo "  Download page:  https://ourverse-98c44.web.app"
 echo "  Direct APK:     $APK_URL"
+echo "  SHA-256:        $(sha256sum /tmp/ourverse.apk | cut -d' ' -f1)"
