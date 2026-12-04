@@ -329,8 +329,13 @@ internal fun Home(
                                 selectedRitualId = id
                                 navigate(HomeScreen.RITUAL_DETAIL)
                             },
-                            onShareSong = { uri, source, title, artist, albumArt, audioUrl ->
-                                scope.launch { runCatching { vibeViewModel.shareSong(uri, source, title, artist, albumArt, audioUrl) } }
+                            onShareSong = { songs ->
+                                songs.forEach { song ->
+                                    vibeViewModel.shareSong(
+                                        song.uri, song.source, song.title, song.artist,
+                                        song.albumArtUrl, song.audioUrl,
+                                    )
+                                }
                             },
                         )
                         HomeScreen.RITUAL_DETAIL -> RitualDetailScreen(

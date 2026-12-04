@@ -52,8 +52,8 @@ android {
         applicationId = "com.lovenote.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 62
-        versionName = "0.62"
+        versionCode = 63
+        versionName = "0.63"
         resValue("string", "call_turn_endpoint", providers.environmentVariable("OURVERSE_TURN_ENDPOINT").orNull.orEmpty())
     }
 

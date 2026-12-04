@@ -85,7 +85,7 @@ fun VibeScreen(
     sharedTrack: String?,
     onTrackHandled: () -> Unit,
     onRitualDetail: (String) -> Unit,
-    onShareSong: (uri: String, source: String, title: String, artist: String, albumArtUrl: String?, audioUrl: String?) -> Unit = { _, _, _, _, _, _ -> },
+    onShareSong: (songs: List<SongToShare>) -> Unit = { },
 ) {
     val repository = vm.repository
     val scope = rememberCoroutineScope()
@@ -230,8 +230,8 @@ fun VibeScreen(
         ShareSongSheet(
             initialLink = sharedTrack.orEmpty(),
             onDismiss = { showShareSheet = false; onTrackHandled() },
-            onShare = { uri, source, title, artist, albumArt, audioUrl ->
-                onShareSong(uri, source, title, artist, albumArt, audioUrl)
+            onShare = { songs ->
+                onShareSong(songs)
                 showShareSheet = false
                 onTrackHandled()
             },

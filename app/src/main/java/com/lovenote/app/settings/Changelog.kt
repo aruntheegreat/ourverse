@@ -3,6 +3,9 @@ package com.lovenote.app.settings
 /** Release notes shown in the "What's new" dialog after each update. */
 object Changelog {
     private val NOTES = mapOf(
+        63L to listOf(
+            "Add multiple YouTube or Spotify tracks to your shared Vibe soundtrack at once by pasting links on separate lines.",
+        ),
         62L to listOf(
             "YouTube Music playback now uses OurVerse’s website identity, with a Play now control when automatic playback is blocked.",
         ),

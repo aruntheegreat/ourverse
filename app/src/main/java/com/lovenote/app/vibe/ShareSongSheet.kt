@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -36,16 +37,29 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+
+data class SongToShare(
+    val uri: String,
+    val source: String,
+    val title: String,
+    val artist: String,
+    val albumArtUrl: String?,
+    val audioUrl: String?,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareSongSheet(
     initialLink: String,
     onDismiss: () -> Unit,
-    onShare: (uri: String, source: String, title: String, artist: String, albumArtUrl: String?, audioUrl: String?) -> Unit,
+    onShare: (songs: List<SongToShare>) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var mode by remember { mutableStateOf(0) }
@@ -58,10 +72,19 @@ fun ShareSongSheet(
     var fetchError by remember { mutableStateOf<String?>(null) }
     var isFetching by remember(uriInput) { mutableStateOf(extractTrackId(uriInput.trim()) != null) }
     var audioLink by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val link = uriInput.trim()
     val trackId = extractTrackId(link)
+    val links = remember(uriInput) {
+        uriInput.split(Regex("[\\s,;]+"))
+            .map(String::trim)
+            .filter { extractTrackId(it) != null }
+            .distinctBy { extractTrackId(it) }
+            .take(20)
+    }
     LaunchedEffect(uriInput) {
         fetchError = null
         if (trackId == null) return@LaunchedEffect
@@ -114,11 +137,21 @@ fun ShareSongSheet(
                     onValueChange = { uriInput = it; fetchError = null },
                     label = { Text(stringResource(R.string.share_link_label)) },
                     placeholder = { Text(stringResource(R.string.share_link_placeholder)) },
-                    singleLine = true,
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                 )
                 Spacer(Modifier.height(8.dp))
+                if (links.size > 1) {
+                    Text(
+                    text = "${links.size} songs ready to add (up to 20). Paste one YouTube or Spotify link per line.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
 
                 val error = fetchError
                 if (error != null) {
@@ -193,19 +226,41 @@ fun ShareSongSheet(
 
                 Button(
                     onClick = {
-                        val title = fetchedTitle ?: manualTitle.ifBlank { "Unknown" }
-                        val artist = fetchedArtist ?: "Unknown"
-                        val youtube = youtubeId(link)
-                        onShare(link, if (youtube != null) "youtube" else "spotify", title, artist, fetchedAlbumArt,
-                            audioLink.trim().takeIf { youtube == null && it.isNotEmpty() })
+                        if (isSaving) return@Button
+                        isSaving = true
+                        scope.launch {
+                            try {
+                                val songs = coroutineScope {
+                                    links.map { songLink ->
+                                        async(Dispatchers.IO) {
+                                            val metadata = if (songLink == link) {
+                                                Triple(fetchedTitle ?: "Unknown", fetchedArtist ?: "Unknown", fetchedAlbumArt)
+                                            } else fetchTrackMetadata(songLink)
+                                            val youtube = youtubeId(songLink) != null
+                                            SongToShare(
+                                                uri = songLink,
+                                                source = if (youtube) "youtube" else "spotify",
+                                                title = metadata?.first ?: "Unknown",
+                                                artist = metadata?.second ?: "Unknown",
+                                                albumArtUrl = metadata?.third,
+                                                audioUrl = audioLink.trim().takeIf { links.size == 1 && !youtube && it.isNotEmpty() },
+                                            )
+                                        }
+                                    }.awaitAll()
+                                }
+                                onShare(songs)
+                            } finally {
+                                isSaving = false
+                            }
+                        }
                     },
-                    enabled = trackId != null && !isFetching,
+                    enabled = links.isNotEmpty() && !isFetching && !isSaving,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
                     ),
-                ) { Text(stringResource(if (fetchError == null) R.string.share_button else R.string.share_anyway)) }
+                ) { Text(if (isSaving) "Adding…" else stringResource(if (fetchError == null) R.string.share_button else R.string.share_anyway)) }
             } else {
                 OutlinedTextField(
                     value = manualTitle,
@@ -245,7 +300,7 @@ fun ShareSongSheet(
                     onClick = {
                         val title = manualTitle.trim().ifBlank { "Unknown" }
                         val artist = manualArtist.trim().ifBlank { "Unknown" }
-                        onShare("manual", "manual", title, artist, null, audioLink.trim().ifBlank { null })
+                        onShare(listOf(SongToShare("manual", "manual", title, artist, null, audioLink.trim().ifBlank { null })))
                     },
                     enabled = manualTitle.isNotBlank() || manualArtist.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
