@@ -3,6 +3,9 @@ package com.lovenote.app.settings
 /** Release notes shown in the "What's new" dialog after each update. */
 object Changelog {
     private val NOTES = mapOf(
+        62L to listOf(
+            "YouTube Music playback now uses OurVerse’s website identity, with a Play now control when automatic playback is blocked.",
+        ),
         61L to listOf(
             "Outgoing calls now play a repeating ringback tone while you wait. Answer and decline controls remain available on the incoming call screen and notification.",
         ),

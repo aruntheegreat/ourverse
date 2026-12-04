@@ -29,6 +29,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import java.net.URI
 
 private val videoId = Regex("[A-Za-z0-9_-]{11}")
+private const val playerOrigin = "https://ourverse-98c44.web.app"
 
 internal fun youtubeId(link: String): String? {
     val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null
@@ -107,13 +108,12 @@ internal fun MusicPlayer(video: String, title: String, session: ListeningInvite?
                         settings.mediaPlaybackRequiresUserGesture = false
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
-                        val origin = "https://" + context.packageName
                         val html = """
                             <meta name="viewport" content="width=device-width,initial-scale=1">
                             <style>html,body,#player{margin:0;width:100%;height:100%}</style>
                             <div id="player"></div><script src="https://www.youtube.com/iframe_api"></script>
                             <script>function onYouTubeIframeAPIReady(){
-                              window.p=new YT.Player('player',{videoId:'$video',playerVars:{playsinline:1,origin:'$origin'},
+                              window.p=new YT.Player('player',{videoId:'$video',playerVars:{playsinline:1,origin:'$playerOrigin',enablejsapi:1,controls:1},
                                 events:{onReady:function(e){
                                   if ($started > 0) {
                                     var position = ${session?.position ?: 0.0};
@@ -127,12 +127,15 @@ internal fun MusicPlayer(video: String, title: String, session: ListeningInvite?
                             }</script>
                         """.trimIndent()
                         web = this
-                        loadDataWithBaseURL(origin, html, "text/html", "UTF-8", null)
+                        loadDataWithBaseURL(playerOrigin, html, "text/html", "UTF-8", null)
                     }
                 }, onRelease = { if (web === it) web = null; it.loadUrl("about:blank"); it.destroy() })
             }
             Text(status)
             val context = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = { web?.evaluateJavascript("window.p && p.playVideo()", null) }) {
+                Text("Play now")
+            }
             TextButton(onClick = {
                 val link = android.net.Uri.parse("https://music.youtube.com/watch?v=$video")
                 try {
