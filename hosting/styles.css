@@ -333,6 +333,22 @@ section.visible, .call-preview.visible { opacity: 1; transform: translateY(0); }
   transition: border-color 160ms ease, transform 160ms ease;
 }
 
+.reasons-grid {
+  gap: clamp(18px, 3vw, 32px);
+  margin-top: 26px;
+}
+
+.reason {
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.reason:hover { border-color: var(--pink); transform: translateY(-3px); }
+.reason h3 { margin-bottom: 8px; }
+.reason p { margin: 0; color: var(--muted); }
+.difference-note { margin-top: 24px; }
+
 .feature:hover, .call-features > div:hover {
   border-color: var(--pink);
   transform: translateY(-2px);
