@@ -3,6 +3,9 @@ package com.lovenote.app.settings
 /** Release notes shown in the "What's new" dialog after each update. */
 object Changelog {
     private val NOTES = mapOf(
+        61L to listOf(
+            "Outgoing calls now play a repeating ringback tone while you wait. Answer and decline controls remain available on the incoming call screen and notification.",
+        ),
         60L to listOf(
             "OurVerse has a refreshed app logo across the welcome screen, sign-in screen, and navigation.",
         ),

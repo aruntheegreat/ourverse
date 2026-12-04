@@ -121,7 +121,9 @@ object CallManager {
             ringbackJob?.cancel()
             ringbackJob = scope.launch {
                 while (session?.outgoing == true && (state as? State.Outgoing)?.ringing == true) {
-                    tone.startTone(ToneGenerator.TONE_SUP_RINGTONE, 2_000)
+                    tone.startTone(ToneGenerator.TONE_SUP_RINGTONE)
+                    delay(2_000)
+                    tone.stopTone()
                     delay(4_000)
                 }
             }
