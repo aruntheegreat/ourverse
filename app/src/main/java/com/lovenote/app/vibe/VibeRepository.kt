@@ -101,28 +101,30 @@ class VibeRepository(
 
     // ── Soundtrack ──
 
-    suspend fun shareSong(
-        uri: String,
-        source: String,
-        title: String,
-        artist: String,
-        albumArtUrl: String?,
-        audioUrl: String? = null,
-    ): String {
-        val doc = coupleRef.collection("soundtrack").add(
-            mapOf(
-                "uri" to uri,
-                "source" to source,
-                "title" to title.trim(),
-                "artist" to artist.trim(),
-                "albumArtUrl" to albumArtUrl,
-                "audioUrl" to audioUrl?.trim()?.ifBlank { null },
-                "sharedBy" to myUid,
-                "sharedAt" to FieldValue.serverTimestamp(),
-                "reaction" to null,
-            ),
-        ).await()
-        return doc.id
+    suspend fun shareSongs(songs: List<SongToShare>) {
+        require(songs.size in 1..20) { "Share between 1 and 20 songs at a time." }
+        val sharedAt = FieldValue.serverTimestamp()
+        val sharedBy = myUid
+        val soundtrack = coupleRef.collection("soundtrack")
+        val batch = db.batch()
+        songs.forEach { song ->
+            val doc = soundtrack.document()
+            batch.set(
+                doc,
+                mapOf(
+                    "uri" to song.uri,
+                    "source" to song.source,
+                    "title" to song.title.trim(),
+                    "artist" to song.artist.trim(),
+                    "albumArtUrl" to song.albumArtUrl,
+                    "audioUrl" to song.audioUrl?.trim()?.ifBlank { null },
+                    "sharedBy" to sharedBy,
+                    "sharedAt" to sharedAt,
+                    "reaction" to null,
+                ),
+            )
+        }
+        batch.commit().await()
     }
 
     suspend fun reactToSong(songId: String, emoji: String?) {

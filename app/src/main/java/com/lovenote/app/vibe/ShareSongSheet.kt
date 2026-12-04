@@ -41,6 +41,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -78,13 +80,13 @@ fun ShareSongSheet(
 
     val link = uriInput.trim()
     val trackId = extractTrackId(link)
-    val links = remember(uriInput) {
+    val parsedLinks = remember(uriInput) {
         uriInput.split(Regex("[\\s,;]+"))
             .map(String::trim)
             .filter { extractTrackId(it) != null }
             .distinctBy { extractTrackId(it) }
-            .take(20)
     }
+    val links = parsedLinks.take(20)
     LaunchedEffect(uriInput) {
         fetchError = null
         if (trackId == null) return@LaunchedEffect
@@ -146,7 +148,11 @@ fun ShareSongSheet(
                 Spacer(Modifier.height(8.dp))
                 if (links.size > 1) {
                     Text(
-                    text = "${links.size} songs ready to add (up to 20). Paste one YouTube or Spotify link per line.",
+                        text = if (parsedLinks.size > 20) {
+                            "First 20 of ${parsedLinks.size} valid tracks will be added."
+                        } else {
+                            "${links.size} songs ready to add. Paste one YouTube or Spotify link per line."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -205,7 +211,7 @@ fun ShareSongSheet(
                 Text("In YouTube Music, share a song to OurVerse to add it here.",
                     style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
-                if (youtubeId(link) == null) {
+                if (links.size == 1 && youtubeId(links.single()) == null) {
                     OutlinedTextField(
                         value = audioLink,
                         onValueChange = { audioLink = it },
@@ -231,11 +237,12 @@ fun ShareSongSheet(
                         scope.launch {
                             try {
                                 val songs = coroutineScope {
+                                    val metadataLimit = Semaphore(4)
                                     links.map { songLink ->
                                         async(Dispatchers.IO) {
                                             val metadata = if (songLink == link) {
                                                 Triple(fetchedTitle ?: "Unknown", fetchedArtist ?: "Unknown", fetchedAlbumArt)
-                                            } else fetchTrackMetadata(songLink)
+                                            } else metadataLimit.withPermit { fetchTrackMetadata(songLink) }
                                             val youtube = youtubeId(songLink) != null
                                             SongToShare(
                                                 uri = songLink,

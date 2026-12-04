@@ -56,12 +56,7 @@ class VibeViewModel(
     fun setPlayingSong(v: SharedSong?) { _playingSong.value = v }
     fun setIsPlaying(v: Boolean) { _isPlaying.value = v }
 
-    fun shareSong(
-        uri: String, source: String, title: String, artist: String,
-        albumArtUrl: String?, audioUrl: String? = null,
-    ) = mutate {
-        repository.shareSong(uri, source, title, artist, albumArtUrl, audioUrl)
-    }
+    fun shareSongs(songs: List<SongToShare>) = mutate { repository.shareSongs(songs) }
 
     fun deleteSong(songId: String) = mutate {
         repository.deleteSong(songId)

@@ -330,12 +330,7 @@ internal fun Home(
                                 navigate(HomeScreen.RITUAL_DETAIL)
                             },
                             onShareSong = { songs ->
-                                songs.forEach { song ->
-                                    vibeViewModel.shareSong(
-                                        song.uri, song.source, song.title, song.artist,
-                                        song.albumArtUrl, song.audioUrl,
-                                    )
-                                }
+                                vibeViewModel.shareSongs(songs)
                             },
                         )
                         HomeScreen.RITUAL_DETAIL -> RitualDetailScreen(
